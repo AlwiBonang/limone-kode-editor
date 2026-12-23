@@ -1,0 +1,83 @@
+name: Bootstrap Node native
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  APP_ID: id.limone
+  TERMUX_REF: f15be4af4a5297624fa8fb09ada8542410b28e9a
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Kosongkan ruang disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Ambil termux-packages
+        run: |
+          git init tp && cd tp
+          git fetch --depth 1 https://github.com/termux/termux-packages.git "$TERMUX_REF"
+          git checkout FETCH_HEAD
+          sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$APP_ID\"/" scripts/properties.sh
+          grep -q "^TERMUX_APP__PACKAGE_NAME=\"$APP_ID\"" scripts/properties.sh
+
+      - name: Pulihkan hasil build sebelumnya
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: tp-${{ env.APP_ID }}-${{ env.TERMUX_REF }}-${{ github.run_id }}
+          restore-keys: tp-${{ env.APP_ID }}-${{ env.TERMUX_REF }}-
+
+      - name: Siapkan container
+        working-directory: tp
+        run: |
+          ./scripts/run-docker.sh true
+          if [ -f ../state/data.tar.gz ]; then
+            cp ../state/data.tar.gz .
+            docker exec termux-package-builder sudo tar -C / -xzf /home/builder/termux-packages/data.tar.gz
+            mkdir -p output && cp -a ../state/output/. output/
+            rm data.tar.gz
+          fi
+
+      - name: Kompilasi bootstrap (berhenti setelah 4,5 jam)
+        id: build
+        working-directory: tp
+        run: |
+          ./scripts/run-docker.sh timeout -s KILL 270m \
+            ./scripts/build-bootstraps.sh --architectures aarch64 --add nodejs-lts,npm,git
+
+      - name: Simpan kemajuan
+        if: failure() || cancelled()
+        run: |
+          docker restart termux-package-builder
+          docker exec termux-package-builder sudo tar -C / -czf /home/builder/termux-packages/data.tar.gz data
+          rm -rf state && mkdir -p state/output
+          mv tp/data.tar.gz state/
+          cp -a tp/output/. state/output/ 2>/dev/null || true
+
+      - uses: actions/cache/save@v4
+        if: failure() || cancelled()
+        with:
+          path: state
+          key: tp-${{ env.APP_ID }}-${{ env.TERMUX_REF }}-${{ github.run_id }}
+
+      - name: Unggah ke Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view bootstrap >/dev/null 2>&1 || gh release create bootstrap --title "Bootstrap aarch64" --notes "Node.js, npm, git untuk $APP_ID"
+          gh release upload bootstrap tp/bootstrap-aarch64.zip --clobber
+
+      - name: Hapus cache build
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh cache list --key tp- --limit 100 --json id -q '.[].id' | xargs -r -n1 gh cache delete
