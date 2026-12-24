@@ -28,7 +28,7 @@
 
 ## Langkah berikutnya
 1. T5a (sudah ditulis, belum di-build, belum diuji): build APK, buka file `.ts`/`.tsx`, setujui pemasangan server, uji completion (ketik `console.`) dan garis error (`const a: number = "x"`), pindah dan tutup tab, ganti workspace.
-1b. T5b (rencana): popup completion ala VS Code. T5c (rencana): HTML/CSS/JSON, Tailwind, Emmet. T5d (rencana): semantic highlighting, hover, signature help, rename, format, Outline, Settings server.
+1b. T5b (sudah ditulis, belum di-build, belum diuji): `Completion.kt` (cache saran) dan `CompletionPopup.kt` (popup ala VS Code). Uji di HP: ketik `console.` lalu `lo` (huruf berikutnya harus instan), `const x = Ma` (saran setelah `=`), pilih saran auto import (mis. `useSta` di file React: baris import harus ditambahkan), panel dokumentasi, popup saat keyboard terbuka. T5c (rencana): HTML/CSS/JSON, Tailwind, Emmet. T5d (rencana): semantic highlighting, hover, signature help, rename, format, Outline, Settings server.
 2a. `pkg`/`apt install` memakai repo resmi Termux (paket dibuat untuk com.termux), jangan dipakai di Limone; perlu repo sendiri atau paket tambahan dimasukkan ke bootstrap (belum diputuskan).
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 
@@ -86,3 +86,11 @@
 - Menambah ganti nama sesi terminal (tekan lama tab). Belum di-build, belum diperiksa tipe, belum diuji.
 - Pengguna melaporkan versi ganti nama sesi terminal sudah diuji dan aman. T4 dicentang. Berikutnya T5, dipecah jadi T5a sampai T5d. Uji tab (butir 2) belum dilaporkan.
 - T5a ditulis: `Lsp.kt`, editor-lsp 0.24.7 + lsp4j 1.0.0, server dipasang dengan `npm install -g typescript@5 typescript-language-server`. Satu proses server per workspace, ditahan hidup oleh dokumen penjaga. API dicocokkan dengan membaca sumber sora-editor 0.24.7; TIDAK diperiksa tipe (tidak ada kotlinc/Android SDK) dan belum di-build.
+
+### 2026-12-25
+- T5a dilaporkan pengguna sudah memunculkan autocomplete, tetapi agak telat. Dugaan sebab (dari membaca kode, belum diukur): sora meminta ulang seluruh daftar ke server di tiap huruf.
+- T5b ditulis. `CompletionCache` mengganti `CompletionEvent` bawaan: satu permintaan per kata, huruf berikutnya disaring di HP; diminta ulang untuk kata baru, setelah karakter pemicu, atau bila daftar `isIncomplete`. Tanpa huruf, saran hanya muncul setelah `. " ' ` / @ < #`.
+- Perbaikan dari sumber sora 0.24.7: awalan kata dihitung memakai karakter pemicu server, sehingga setelah `=` dan sejenisnya saran bisa tersaring habis. Sekarang panjang awalan dihitung per item dari range textEdit atau kata.
+- `CompletionPopup`: ikon codicon symbol-*, sorotan #6CB6FF, sumber di kanan, panel dokumentasi (`completionItem/resolve`), auto import diterapkan dari hasil resolve.
+- Dependensi baru: kotlinx-coroutines-android 1.11.0. API dicocokkan dengan membaca sumber sora-editor; TIDAK diperiksa tipe dan belum di-build.
+- Belum dikerjakan dari DESIGN.md: preselect, commitCharacters, Ctrl+Space, panel dokumentasi di samping pada layar lebar, kotak warna Tailwind.

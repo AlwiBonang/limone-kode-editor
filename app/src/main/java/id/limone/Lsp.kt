@@ -4,10 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.util.Log
 import android.widget.Toast
+import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lsp.client.connection.StreamConnectionProvider
 import io.github.rosemoe.sora.lsp.client.languageserver.serverdefinition.CustomLanguageServerDefinition
 import io.github.rosemoe.sora.lsp.editor.LspEditor
+import io.github.rosemoe.sora.lsp.editor.LspLanguage
 import io.github.rosemoe.sora.lsp.editor.LspProject
+import io.github.rosemoe.sora.lsp.editor.completion.CompletionItemProvider
 import io.github.rosemoe.sora.lsp.requests.Timeout
 import io.github.rosemoe.sora.lsp.requests.Timeouts
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -25,6 +28,7 @@ class Lsp(
     private val activity: Activity,
     private val bootstrap: Bootstrap,
     private val editor: CodeEditor,
+    private val popup: CompletionPopup,
     private val log: (String) -> Unit
 ) {
     /** Satu workspace = satu proses server. */
@@ -78,6 +82,11 @@ class Lsp(
     private var installing = false
     private var declined = false
     private var hinted = false
+    private val completions = CompletionCache()
+
+    init {
+        editor.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> completions.onEdit(event) }
+    }
 
     private val node = File(bootstrap.prefix, "bin/node")
     private val modules = File(bootstrap.prefix, "lib/node_modules")
@@ -116,6 +125,8 @@ class Lsp(
     /** Dipanggil sebelum isi editor diganti, supaya perubahan itu tidak terkirim ke file lama. */
     fun detach() {
         wanted = null
+        popup.reset()
+        completions.clear()
         val old = document ?: return
         document = null
         runCatching { old.dispose() }.onFailure { Log.w(TAG, "Gagal menutup dokumen", it) }
@@ -132,6 +143,7 @@ class Lsp(
         )
         val project = LspProject(root.path)
         project.addServerDefinition(server)
+        completions.install(project)
         val next = Session(root, project, server)
         session = next
         toast("Menyalakan TypeScript...")
@@ -165,6 +177,10 @@ class Lsp(
         // Di sora 0.24.7 garis error hanya digambar bila inlay hint aktif
         next.isEnableInlayHint = true
         next.editor = editor
+        // Harus setelah editor dipasang: baru saat itu LspLanguage menjadi bahasa editor
+        (editor.editorLanguage as? LspLanguage)?.completionItemProvider =
+            CompletionItemProvider { item, events, _ -> LimoneItem(item, events, completions.prefixFor(item)) }
+        popup.resolver = { next.requestManager.resolveCompletionItem(it) }
         thread {
             val ok = runCatching { next.connectBlocking(false) }.getOrDefault(false)
             if (!ok) activity.runOnUiThread { if (document === next) toast("IntelliSense tidak tersambung") }

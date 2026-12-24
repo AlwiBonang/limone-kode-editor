@@ -29,6 +29,7 @@ import android.widget.Toast
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.CodeEditor
+import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import io.github.rosemoe.sora.widget.schemes.SchemeVS2019
 import java.io.File
 import java.nio.ByteBuffer
@@ -125,6 +126,8 @@ class MainActivity : Activity() {
             isEditable = false
         }
         Syntax.setup(assets, editor).onFailure { toast("Warna sintaks gagal dimuat: ${it.message}") }
+        val completion = CompletionPopup(editor, codicon, mono)
+        editor.replaceComponent(EditorAutoCompletion::class.java, completion)
         // Perbandingan ditunda sebentar supaya mengetik di file besar tidak tersendat
         editor.subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
             editor.removeCallbacks(checkDirty)
@@ -171,7 +174,7 @@ class MainActivity : Activity() {
         drawer = buildDrawer(codicon)
         terminalBootstrap = Bootstrap(applicationContext)
         terminal = Terminal(this, terminalBootstrap, codicon, mono)
-        lsp = Lsp(this, terminalBootstrap, editor) { line ->
+        lsp = Lsp(this, terminalBootstrap, editor, completion) { line ->
             runOnUiThread { logScroll.visibility = View.VISIBLE }
             log(line)
         }

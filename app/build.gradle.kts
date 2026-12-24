@@ -66,6 +66,8 @@ dependencies {
     // IntelliSense (LSP)
     implementation("io.github.rosemoe:editor-lsp:0.24.7")
     implementation("org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0")
+    // Dipakai pendengar completion (Completion.kt); versi sama dengan editor-lsp
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Mesin regex yang sama dengan VS Code
     implementation("io.github.rosemoe:oniguruma-native:0.24.7")
 }
