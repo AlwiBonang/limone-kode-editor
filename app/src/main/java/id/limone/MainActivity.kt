@@ -2,10 +2,13 @@ package id.limone
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.text.TextUtils
@@ -56,6 +59,7 @@ class MainActivity : Activity() {
 
     private val tabs = mutableListOf<Tab>()
     private var active: Tab? = null
+    private var pending: Intent? = null
     private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,6 +166,7 @@ class MainActivity : Activity() {
             addView(main)
             addView(drawer)
         })
+        if (savedInstanceState == null) openIncoming(intent)
     }
 
     /** Ctrl+P dari keyboard fisik. */
@@ -307,7 +312,40 @@ class MainActivity : Activity() {
         drawer.visibility = if (show) View.VISIBLE else View.GONE
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openIncoming(intent)
+    }
+
+    /** Membuka file yang dikirim aplikasi lain lewat "Buka dengan". */
+    private fun openIncoming(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_EDIT) return
+        // Dibuka lagi dari daftar aplikasi terakhir: kiriman lama tidak diulang
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uri = intent.data ?: return
+        // File di penyimpanan HP butuh izin supaya yang diubah file aslinya
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pending = intent
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), INCOMING_REQUEST)
+            return
+        }
+        loadIncoming(uri)
+    }
+
+    private fun loadIncoming(uri: Uri) {
+        val received = Incoming.resolve(this, uri, File(filesDir, "home"))
+            ?: return toast("File tidak bisa dibuka (maks 1 MB)")
+        openFile(received.file)
+        if (received.copied) toast("Disalin ke home/Diterima; file asli tidak ikut berubah")
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == INCOMING_REQUEST) {
+            // Ditolak pun tetap dicoba: isinya dibuka sebagai salinan
+            pending?.data?.let(::loadIncoming)
+            pending = null
+            return
+        }
         if (requestCode != Explorer.STORAGE_REQUEST) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) explorer.openStorage()
         else toast("Izin penyimpanan ditolak. Aktifkan lewat Info aplikasi > Izin.")
@@ -521,6 +559,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val ACTIVITY_BAR_LEFT = true
+        private const val INCOMING_REQUEST = 2
         val PANEL = Color.parseColor("#11141D")
     }
 }

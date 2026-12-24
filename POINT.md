@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji di HP: menu Buka, Buka di Tab Baru, Buka dengan, Properties, Reveal in Storage, geser activity bar (belum di-build, belum diuji). Setelah itu T3 grammar; Outline disarankan menunggu T5.
+1. Uji di HP: menu tekan lama baru, geser activity bar, dan Limone muncul di "Buka dengan" (belum diuji). Setelah itu T3 grammar; Outline disarankan menunggu T5.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 3. Sisa T3: grammar semua bahasa.
 
@@ -73,3 +73,4 @@
 - Menambah mode tampilan Explorer lewat menu opsi: Tree (bawaan), Compact (pohon dengan baris rapat), List (satu folder per layar), Grid (kotak 3 kolom); pilihan diingat. Diperiksa tipe (kotlinc 2.2.20 + android.jar API 23, penyesuaian API hanya di salinan sementara). Belum di-build, belum diuji.
 - Pengguna melaporkan mode tampilan Tree/Compact/List/Grid sudah di-build dan aman.
 - Menambah menu tekan lama Buka, Buka di Tab Baru (sama dengan Buka karena tiap file sudah jadi tab), Buka dengan (`FileShare.kt`, hanya baca), Properties (ada Salin path), Reveal in Storage (hanya penyimpanan HP; bila gagal path disalin), serta geser activity bar untuk menutup drawer. Cek tipe `Explorer.kt`, `FileShare.kt`, dan potongan geser lolos; `MainActivity.kt` utuh tidak diperiksa. Belum di-build, belum diuji.
+- Pengguna melaporkan Limone tidak muncul di daftar "Buka dengan". Ditambahkan intent-filter VIEW/EDIT, `Incoming.kt`, dan `singleTask`: file asli dipakai bila path-nya bisa ditulis, selain itu disalin ke home/Diterima. `Incoming.kt` lolos cek tipe; `MainActivity.kt` tidak bisa diperiksa penuh (tidak ada sora-editor). Belum di-build, belum diuji.
