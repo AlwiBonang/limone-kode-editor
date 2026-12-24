@@ -44,7 +44,7 @@ class CompletionPopup(
     private val resolved = IdentityHashMap<LspItem, LspItem>()
     private var listHeight = 0
     private var panelHeight = 0
-    /** Ruang dari bawah baris kursor sampai bawah editor. */
+    /** Ruang di sisi baris kursor tempat popup berada. */
     private var space = 0
     private var shown: LimoneItem? = null
     /** Panel dokumentasi hanya tampil setelah tombol info diketuk. */
@@ -96,36 +96,46 @@ class CompletionPopup(
     /** Tinggi yang diberikan sora hanya untuk daftar; panel dokumentasi ditambahkan di bawahnya. */
     override fun setSize(width: Int, height: Int) {
         listHeight = height
-        super.setSize(width, height + panelHeight + border())
+        place(width)
     }
 
+    /** Dipanggil sora saat mengetik, dan juga saat kode digeser dengan jari (scrollEditor = false). */
     override fun updateCompletionWindowPosition(scrollEditor: Boolean) {
-        val dp = code.dpUnit
-        val cursor = code.cursor
-        val rowHeight = code.rowHeight
-        var top = code.layout.getCharLayoutOffset(cursor.rightLine, cursor.rightColumn)[0] - code.offsetY + rowHeight / 2f
-        var rest = code.height - top
-        val wanted = dp * ROW * ROWS
-        if (rest < wanted && scrollEditor) {
-            var offset = 0
-            // Gulung editor ke atas, tapi baris kursor tetap terlihat
-            while (rest < wanted && top - rowHeight >= rowHeight && code.offsetY + offset + rowHeight <= code.scrollMaxY) {
-                rest += rowHeight
-                top -= rowHeight
-                offset += rowHeight
-            }
-            code.scroller.startScroll(code.offsetX, code.offsetY, 0, offset, 0)
+        val bottom = cursorBottom()
+        // Baris kursor sudah digulir keluar layar: popup ditutup
+        if (!scrollEditor && isShowing && (bottom < 0 || bottom - code.rowHeight > code.height)) {
+            hide()
+            return
         }
-        // Mulai dari tepi area teks sampai tepi kanan editor
-        val left = code.measureTextRegionOffset().coerceIn(0f, dp * MAX_LEFT)
-        val width = (code.width - left).toInt()
+        place((code.width - left()).toInt())
+    }
+
+    /** Tepi bawah baris kursor, dihitung dari atas editor. */
+    private fun cursorBottom(): Int {
+        val cursor = code.cursor
+        return (code.layout.getCharLayoutOffset(cursor.rightLine, cursor.rightColumn)[0] - code.offsetY).toInt()
+    }
+
+    /** Mulai dari tepi area teks sampai tepi kanan editor. */
+    private fun left() = code.measureTextRegionOffset().coerceIn(0f, code.dpUnit * MAX_LEFT)
+
+    /** Popup di bawah baris kursor; pindah ke atas bila di bawah tidak muat dan di atas lebih lega. */
+    private fun place(width: Int) {
         val row = dp(ROW)
-        space = rest.toInt()
+        val bottom = cursorBottom()
+        val top = bottom - code.rowHeight
+        val below = code.height - bottom
+        val count = rows.count
+        val needed = row * (if (count == 0) ROWS else minOf(count, ROWS)) + panelHeight + border()
+        val above = needed > below && top > below
+        space = if (above) top else below
         // Selalu kelipatan tinggi baris supaya baris terakhir tidak terpotong
-        val panelSpace = if (docsOpen) dp(PANEL_MAX) else 0
-        maxHeight = row * ((space - panelSpace - border()) / row).coerceIn(2, ROWS)
-        setLocation(left.toInt() + code.offsetX, top.toInt() + code.offsetY)
-        super.setSize(width, listHeight + panelHeight + border())
+        maxHeight = row * ((space - panelHeight - border()) / row).coerceIn(2, ROWS)
+        if (count > 0) listHeight = minOf(row * count, maxHeight)
+        val total = listHeight + panelHeight + border()
+        val y = if (above) top - total else bottom
+        setLocation(left().toInt() + code.offsetX, y + code.offsetY)
+        super.setSize(width, total)
     }
 
     /** Garis tepi atas dan bawah. */
@@ -143,7 +153,6 @@ class CompletionPopup(
     private fun toggleDocs(item: LimoneItem) {
         docsOpen = !docsOpen
         shown = item
-        updateCompletionWindowPosition(false)
         render(item)
         resolve(item) {
             if (shown === item) render(item)
@@ -175,7 +184,7 @@ class CompletionPopup(
         panel.visibility = if (next == 0) View.GONE else View.VISIBLE
         if (next != panelHeight) {
             panelHeight = next
-            super.setSize(width, listHeight + panelHeight + border())
+            place(width)
         }
     }
 
@@ -390,12 +399,10 @@ class CompletionPopup(
 
     private companion object {
         const val ROW = 22
-        const val ROWS = 6
+        const val ROWS = 8
         /** Batas jarak dari tepi kiri, bila area nomor baris sangat lebar. */
         const val MAX_LEFT = 48
         const val MATCHED = "#42A5F5"
-        /** Perkiraan tinggi panel terbesar: dua baris tanda tangan dan satu baris dokumentasi. */
-        const val PANEL_MAX = 64
         const val BORDER = "#2E3440"
     }
 }
