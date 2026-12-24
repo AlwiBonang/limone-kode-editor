@@ -27,9 +27,10 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Push, tunggu `Build APK`; uji izin penyimpanan, pilih folder di HP, buka/simpan file di sana, Cut/Paste antara home dan penyimpanan, buka ulang aplikasi.
-2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda, geser dari activity bar untuk menutup drawer.
-3. T3: tab, penanda belum disimpan, tombol simpan, grammar.
+1. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda, geser dari activity bar untuk menutup drawer.
+2. T3: tab, penanda belum disimpan, tombol simpan, grammar.
+
+Usulan urutan (belum diputuskan): kerjakan tab dan simpan (T3) dulu, lalu sisa T2.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -58,3 +59,4 @@
 - Pengguna melaporkan hasil T2 lanjutan (urutkan, cari, Copy/Cut/Paste): "udah berhasil semua".
 - Akses penyimpanan HP dan pemilih Workspace (home aplikasi atau folder di penyimpanan, diingat). Belum di-build, belum diuji.
 - Masukan pengguna: tidak mau memilih ulang folder tiap pindah dari home. Ditambahkan daftar 8 folder penyimpanan terakhir di pemilih Workspace. Belum di-build, belum diuji.
+- Pengguna melaporkan uji di HP berhasil: akses penyimpanan HP dan pemilih Workspace beserta daftar folder terakhir.
