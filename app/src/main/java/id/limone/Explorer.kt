@@ -14,6 +14,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -54,6 +57,8 @@ class Explorer(
     private val tree = LinearLayout(activity).apply { orientation = VERTICAL }
     private val recentList = LinearLayout(activity).apply { orientation = VERTICAL }
     private var showRecent = false
+    private val favoriteList = LinearLayout(activity).apply { orientation = VERTICAL }
+    private var showFavorites = false
     private var changed = emptyList<String>()
 
     init {
@@ -92,6 +97,12 @@ class Explorer(
             addView(tree)
         }
         addView(ScrollView(activity).apply { addView(wide) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        // Favorit dibatasi tingginya supaya pohon file tidak tergusur
+        addView(object : ScrollView(activity) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(dp(180), View.MeasureSpec.AT_MOST))
+            }
+        }.apply { addView(favoriteList) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(recentList, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Folder terakhir dipakai lagi bila masih bisa dibaca
         val last = prefs.getString("root", null)?.let(::File)
@@ -190,6 +201,134 @@ class Explorer(
         }
     }
 
+    private fun favorites() = prefs.getString("favorites", "").orEmpty()
+        .split('\n').filter { it.isNotEmpty() }
+
+    private fun saveFavorites(list: List<String>) {
+        prefs.edit().putString("favorites", list.distinct().joinToString("\n")).apply()
+    }
+
+    private fun toggleFavorite(file: File) {
+        val list = favorites()
+        saveFavorites(if (file.path in list) list - file.path else list + file.path)
+        showFavorites = true
+        renderFavorites()
+    }
+
+    /** Favorit ikut pindah saat file atau folder induknya diganti nama atau dipindah. */
+    private fun moveFavorites(from: File, to: File) = saveFavorites(favorites().map {
+        if (it == from.path || it.startsWith(from.path + File.separator)) to.path + it.removePrefix(from.path) else it
+    })
+
+    private fun renderFavorites() {
+        favoriteList.removeAllViews()
+        val chevron = if (showFavorites) "\u25BE" else "\u25B8"
+        favoriteList.addView(text("$chevron Favorit", 13f).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                showFavorites = !showFavorites
+                renderFavorites()
+            }
+        }, LayoutParams(MATCH_PARENT, dp(36)))
+        if (!showFavorites) return
+        val files = favorites().map(::File).filter { it.exists() }
+        if (files.isEmpty()) favoriteList.addView(text("Tekan lama file atau folder untuk menambah", 13f))
+        files.forEach { file ->
+            val suffix = if (file.isDirectory) "/" else ""
+            favoriteList.addView(text(file.name + suffix + "  \u00B7  " + file.parentFile?.name, 14f).apply {
+                isSingleLine = true
+                setOnClickListener {
+                    if (!file.isDirectory) open(file)
+                    else if (file.path.startsWith(root.path + File.separator)) {
+                        expanded.add(file.path)
+                        reveal(file)
+                    } else use(file)
+                }
+                setOnLongClickListener { toggleFavorite(file); true }
+            }, LayoutParams(MATCH_PARENT, dp(32)))
+        }
+    }
+
+    /** Ctrl+P: cari file di workspace dengan mengetik sebagian huruf namanya. */
+    fun quickOpen() {
+        val input = EditText(activity).apply {
+            hint = "Ketik nama file..."
+            isSingleLine = true
+        }
+        val names = ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1)
+        val shown = mutableListOf<File>()
+        var all = emptyList<File>()
+        var scanning = true
+        val status = text("Memindai...", 12f).apply { setTextColor(Color.parseColor("#8A8F9C")) }
+        val list = ListView(activity).apply { adapter = names }
+        val box = LinearLayout(activity).apply {
+            orientation = VERTICAL
+            addView(input)
+            addView(status)
+            addView(list, LayoutParams(MATCH_PARENT, dp(300)))
+        }
+        val dialog = AlertDialog.Builder(activity).setView(box).create()
+        val base = root
+        fun label(file: File) =
+            if (file.path.startsWith(base.path + File.separator)) file.relativeTo(base).path else file.path
+        fun filter() {
+            val q = input.text.toString().trim()
+            // Tanpa ketikan: file terakhir dibuka. Urutan: nama memuat, path memuat, huruf berurutan
+            val found = if (q.isEmpty()) recentFiles().filter { it.isFile } else all.mapNotNull { file ->
+                val path = label(file)
+                val score = when {
+                    file.name.startsWith(q, true) -> 0
+                    file.name.contains(q, true) -> 1
+                    path.contains(q, true) -> 2
+                    inOrder(q, path) -> 3
+                    else -> return@mapNotNull null
+                }
+                Triple(score, path.length, file)
+            }.sortedWith(compareBy<Triple<Int, Int, File>> { it.first }.thenBy { it.second }).take(50).map { it.third }
+            shown.clear()
+            shown.addAll(found)
+            names.clear()
+            names.addAll(found.map(::label))
+            status.text = if (scanning) "Memindai..." else if (found.isNotEmpty()) "" else if (q.isEmpty()) "Belum ada file terakhir" else "Tidak ditemukan"
+        }
+        fun pick(i: Int) {
+            val file = shown.getOrNull(i) ?: return
+            dialog.dismiss()
+            open(file)
+        }
+        list.setOnItemClickListener { _, _, i, _ -> pick(i) }
+        input.setOnEditorActionListener { _, _, _ -> pick(0); true }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = filter()
+        })
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        input.requestFocus()
+        filter()
+        val hidden = showHidden
+        thread {
+            val found = base.walkTopDown()
+                .onEnter { it == base || (it.name != "node_modules" && it.name != ".git" && !isLink(it) && (hidden || !it.name.startsWith("."))) }
+                .takeWhile { dialog.isShowing }
+                .filter { it.isFile && (hidden || !it.name.startsWith(".")) }
+                .take(5000)
+                .toList()
+            activity.runOnUiThread {
+                all = found
+                scanning = false
+                filter()
+            }
+        }
+    }
+
+    private fun inOrder(query: String, path: String): Boolean {
+        var i = 0
+        for (c in path) if (i < query.length && c.equals(query[i], ignoreCase = true)) i++
+        return i == query.length
+    }
+
     /** Membuka folder induk dan memilih file di pohon, bila ada di workspace ini. */
     fun reveal(file: File) {
         if (file.path.startsWith(root.path + File.separator)) {
@@ -206,6 +345,7 @@ class Explorer(
     fun refresh() {
         searchId++
         changed = unsaved().map { it.path }
+        renderFavorites()
         renderRecent()
         tree.removeAllViews()
         if (query.isNotEmpty()) return search(searchId, query)
@@ -314,6 +454,7 @@ class Explorer(
 
     private fun menu(file: File) {
         val items = mutableListOf("Rename", "Copy", "Cut", "Delete")
+        items.add(if (file.path in favorites()) "Hapus dari Favorit" else "Tambah ke Favorit")
         if (file.isDirectory) {
             items.addAll(0, listOf("New File", "New Folder"))
             if (clip != null) items.add("Paste")
@@ -331,6 +472,7 @@ class Explorer(
                         toast("Tekan lama folder tujuan lalu Paste, atau pakai menu opsi")
                     }
                     "Paste" -> paste(file)
+                    "Tambah ke Favorit", "Hapus dari Favorit" -> toggleFavorite(file)
                 }
             }.show()
     }
@@ -347,7 +489,7 @@ class Explorer(
         val target = File(file.parentFile, name)
         if (!beforeChange()) return@ask
         // renameTo menimpa file yang sudah ada, jadi diperiksa dulu
-        if (target.exists() || !file.renameTo(target)) toast("Gagal mengganti nama")
+        if (target.exists() || !file.renameTo(target)) toast("Gagal mengganti nama") else moveFavorites(file, target)
         afterChange()
         refresh()
     }
@@ -379,7 +521,7 @@ class Explorer(
                 }
             }.isSuccess
             activity.runOnUiThread {
-                if (!ok) toast("Gagal menempel ${source.name}")
+                if (!ok) toast("Gagal menempel ${source.name}") else if (move) moveFavorites(source, target)
                 expanded.add(dir.path)
                 afterChange()
                 refresh()

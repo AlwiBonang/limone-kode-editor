@@ -27,8 +27,8 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Push, tunggu `Build APK`; uji tab: buka banyak file, pindah tab (kursor dan undo tetap), titik belum disimpan, tombol simpan, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
-2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, Favorit, Outline, sisa menu, geser dari activity bar untuk menutup drawer.
+1. Sisa T2, usulan urutan (belum dikerjakan): Ctrl+P dan Favorit sudah ditulis (belum di-build, belum diuji); lalu ikon/ukuran/tanggal, Compact Folders, mode List/Grid/Compact/Tree; lalu Outline, sisa menu, geser dari activity bar untuk menutup drawer.
+2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 3. Sisa T3: grammar semua bahasa.
 
 ## Belum pasti
@@ -65,4 +65,5 @@
 - Pengguna menanyakan undo. Ditambahkan baris tombol di atas keyboard: Undo, Redo, Tab, panah, simbol (belum di-build, belum diuji). Esc dan pengaturan tombol belum ada.
 - Pengguna melaporkan baris tombol (undo dan lainnya) jalan di HP: "Sip jalan".
 - T2 navigasi (belum di-build, belum diuji): Recent Files (maks 6), breadcrumb (ketuk untuk menampilkan file di Explorer), titik penanda belum disimpan di Explorer.
-
+- Pengguna melaporkan uji T2 navigasi (Recent Files, breadcrumb, titik belum disimpan di Explorer) berhasil.
+- Menambah buka cepat (tombol kaca pembesar di top bar dan Ctrl+P) serta Favorit (tekan lama file/folder). Belum di-build, belum diperiksa tipe (tidak ada kotlinc), belum diuji.

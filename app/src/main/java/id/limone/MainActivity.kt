@@ -83,6 +83,13 @@ class MainActivity : Activity() {
                 else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
             }
         }
+        val quickButton = label("\uEA6D", 20f).apply {
+            typeface = codicon
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Buka cepat"
+            setOnClickListener { explorer.quickOpen() }
+        }
         testButton = label("Uji Node", 14f).apply {
             setTextColor(Color.parseColor("#ABCDF9"))
             setOnClickListener { testNode() }
@@ -92,6 +99,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(menu, LinearLayout.LayoutParams(dp(52), MATCH_PARENT))
             addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            addView(quickButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(testButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
@@ -151,6 +159,15 @@ class MainActivity : Activity() {
             addView(main)
             addView(drawer)
         })
+    }
+
+    /** Ctrl+P dari keyboard fisik. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_P && event.isCtrlPressed) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) explorer.quickOpen()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /** Baris tombol di atas keyboard. */
