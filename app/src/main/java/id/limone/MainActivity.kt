@@ -62,6 +62,7 @@ class MainActivity : Activity() {
     private var pending: Intent? = null
     private lateinit var terminalBootstrap: Bootstrap
     private lateinit var terminal: Terminal
+    private lateinit var lsp: Lsp
     private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,6 +171,10 @@ class MainActivity : Activity() {
         drawer = buildDrawer(codicon)
         terminalBootstrap = Bootstrap(applicationContext)
         terminal = Terminal(this, terminalBootstrap, codicon, mono)
+        lsp = Lsp(this, terminalBootstrap, editor) { line ->
+            runOnUiThread { logScroll.visibility = View.VISIBLE }
+            log(line)
+        }
         setContentView(FrameLayout(this).apply {
             addView(main)
             addView(terminal)
@@ -391,6 +396,7 @@ class MainActivity : Activity() {
             it.column = editor.cursor.leftColumn
             it.dirty = it.content.toString() != it.saved
         }
+        lsp.detach()
         active = tab
         editor.isEditable = tab != null
         keys.visibility = if (tab == null) View.GONE else View.VISIBLE
@@ -400,6 +406,7 @@ class MainActivity : Activity() {
         } else {
             editor.setText(tab.content)
             editor.setSelection(tab.line, tab.column)
+            lsp.attach(tab.file, explorer.workspaceDir)
         }
         renderTabs()
     }
@@ -563,6 +570,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         editor.removeCallbacks(checkDirty)
+        lsp.stop()
         editor.release()
         terminal.close()
         super.onDestroy()

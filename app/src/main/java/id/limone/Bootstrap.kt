@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream
 /** Memasang bootstrap (bash, node, npm, git) dan menjalankan perintah di dalamnya. */
 class Bootstrap(private val context: Context) {
 
-    private val prefix = File(context.filesDir, "usr")
+    val prefix = File(context.filesDir, "usr")
     val home = File(context.filesDir, "home")
     val bash: String get() = File(prefix, "bin/bash").path
 
@@ -47,6 +47,9 @@ class Bootstrap(private val context: Context) {
             }
         }
     }
+
+    /** Lingkungan untuk proses tanpa terminal (npm, language server). */
+    fun processEnvironment(): Map<String, String> = prefixEnvironment() + ("HOME" to home.path)
 
     private fun prefixEnvironment(): Map<String, String> {
         val env = mutableMapOf(

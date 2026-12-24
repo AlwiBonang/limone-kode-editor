@@ -47,6 +47,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Jar lsp4j membawa berkas keterangan dengan nama yang sama
+    packaging {
+        resources.excludes += setOf("about.html", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES", "META-INF/{AL2.0,LGPL2.1}")
+    }
+
     lint {
         // targetSdk 28 disengaja (distribusi di luar Play Store)
         checkReleaseBuilds = false
@@ -58,6 +63,9 @@ dependencies {
     // Dipakai sumber terminal Termux
     implementation("androidx.annotation:annotation:1.9.1")
     implementation("io.github.rosemoe:language-textmate:0.24.7")
+    // IntelliSense (LSP)
+    implementation("io.github.rosemoe:editor-lsp:0.24.7")
+    implementation("org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0")
     // Mesin regex yang sama dengan VS Code
     implementation("io.github.rosemoe:oniguruma-native:0.24.7")
 }

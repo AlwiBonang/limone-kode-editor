@@ -20,14 +20,15 @@
 - [x] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases (APK terpasang dan jalan di HP)
 - [ ] T2 Top bar, drawer, activity bar, codicon, Explorer
 - [x] T3 Editor: tab, simpan, grammar semua bahasa
-- [ ] T4 Terminal + pemasangan bootstrap
+- [x] T4 Terminal + pemasangan bootstrap
 - [ ] T5 LSP + popup completion ala VS Code
 - [ ] T6 Impor tema ikon
 - [ ] T7 Search dan Git
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Build lalu uji banyak sesi terminal di HP: tambah, pindah, tutup, mulai ulang, sesi selesai (`exit`), sembunyikan lalu buka lagi. Kalau aman, T4 dicentang dan lanjut T5. Outline menunggu T5.
+1. T5a (sudah ditulis, belum di-build, belum diuji): build APK, buka file `.ts`/`.tsx`, setujui pemasangan server, uji completion (ketik `console.`) dan garis error (`const a: number = "x"`), pindah dan tutup tab, ganti workspace.
+1b. T5b (rencana): popup completion ala VS Code. T5c (rencana): HTML/CSS/JSON, Tailwind, Emmet. T5d (rencana): semantic highlighting, hover, signature help, rename, format, Outline, Settings server.
 2a. `pkg`/`apt install` memakai repo resmi Termux (paket dibuat untuk com.termux), jangan dipakai di Limone; perlu repo sendiri atau paket tambahan dimasukkan ke bootstrap (belum diputuskan).
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 
@@ -83,3 +84,5 @@
 - T4 banyak sesi (`Terminal.kt`; belum di-build, belum diperiksa tipe, belum diuji): tab `bash 1`, `bash 2`, dst. di header, tombol sesi baru, tutup sesi (konfirmasi bila masih berjalan), mulai ulang sesi aktif.
 - Uji di HP (tangkapan layar): versi banyak sesi terpasang (tab `bash 1` dan tombolnya tampil); butir uji sesi belum dilaporkan. `apt install clang` gagal karena paket repo Termux menunjuk com.termux (lihat 2a); kebutuhan clang belum diputuskan.
 - Menambah ganti nama sesi terminal (tekan lama tab). Belum di-build, belum diperiksa tipe, belum diuji.
+- Pengguna melaporkan versi ganti nama sesi terminal sudah diuji dan aman. T4 dicentang. Berikutnya T5, dipecah jadi T5a sampai T5d. Uji tab (butir 2) belum dilaporkan.
+- T5a ditulis: `Lsp.kt`, editor-lsp 0.24.7 + lsp4j 1.0.0, server dipasang dengan `npm install -g typescript@5 typescript-language-server`. Satu proses server per workspace, ditahan hidup oleh dokumen penjaga. API dicocokkan dengan membaca sumber sora-editor 0.24.7; TIDAK diperiksa tipe (tidak ada kotlinc/Android SDK) dan belum di-build.
