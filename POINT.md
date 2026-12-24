@@ -27,9 +27,9 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Push, tunggu `Build APK`; perbaiki bila gagal (kode T2 belum pernah di-build).
-2. Uji di HP: drawer, buat/rename/hapus, buka file, geser tree, tombol kembali, urutkan, sembunyikan file, cari, Copy/Cut/Paste.
-3. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, pemilih Workspace dan akses `/sdcard`, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu (Buka di Tab Baru, Buka dengan, Reveal in Storage, Properties), titik penanda, geser dari activity bar untuk menutup drawer.
+1. Push, tunggu `Build APK`; uji izin penyimpanan, pilih folder di HP, buka/simpan file di sana, Cut/Paste antara home dan penyimpanan, buka ulang aplikasi.
+2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda, geser dari activity bar untuk menutup drawer.
+3. T3: tab, penanda belum disimpan, tombol simpan, grammar.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -55,3 +55,5 @@
 - Aturan baru dari pengguna: setelah tugas selesai, kirim ZIP seluruh file. ZIP `limone-tahap1_1.zip` belum memuat `codicon.ttf` dan catatan hasil uji; keduanya digabungkan ke ZIP kiriman.
 - T2 bagian inti (belum di-build, belum diuji): drawer, activity bar, `Explorer.kt` (tree di folder home aplikasi, geser dua arah, New File/Folder, Rename, Delete dengan konfirmasi), buka file UTF-8 maks 1 MB, simpan otomatis saat ganti file atau keluar (sementara, sampai T3).
 - T2 lanjutan (`Explorer.kt`; belum di-build, belum diuji): urutkan (nama/tipe/ukuran/terakhir diubah), tampil/sembunyikan file tersembunyi, tutup semua folder, cari nama file/folder (lewati `node_modules` dan `.git`, maks 200), Copy/Cut/Paste tanpa menimpa. Diperiksa tipe dengan kotlinc 2.2.20 + android.jar API 23 + stub sora-editor (API baru disesuaikan di salinan sementara); ini bukan pengganti build.
+- Pengguna melaporkan hasil T2 lanjutan (urutkan, cari, Copy/Cut/Paste): "udah berhasil semua".
+- Akses penyimpanan HP dan pemilih Workspace (home aplikasi atau folder di penyimpanan, diingat). Belum di-build, belum diuji.

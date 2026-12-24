@@ -1,6 +1,7 @@
 package id.limone
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -29,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var testButton: TextView
 
     private lateinit var drawer: FrameLayout
+    private lateinit var explorer: Explorer
     private lateinit var titleView: TextView
     private var current: File? = null
     private var savedText = ""
@@ -93,7 +95,7 @@ class MainActivity : Activity() {
 
     private fun buildDrawer(codicon: Typeface): FrameLayout {
         val home = File(filesDir, "home").apply { mkdirs() }
-        val explorer = Explorer(this, home, codicon, ::openFile, ::save, ::checkCurrent)
+        explorer = Explorer(this, home, codicon, ::openFile, ::save, ::checkCurrent)
         val content = FrameLayout(this).apply {
             setBackgroundColor(PANEL)
             isClickable = true
@@ -161,6 +163,12 @@ class MainActivity : Activity() {
 
     private fun showDrawer(show: Boolean) {
         drawer.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode != Explorer.STORAGE_REQUEST) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) explorer.openStorage()
+        else toast("Izin penyimpanan ditolak. Aktifkan lewat Info aplikasi > Izin.")
     }
 
     private fun openFile(file: File) {

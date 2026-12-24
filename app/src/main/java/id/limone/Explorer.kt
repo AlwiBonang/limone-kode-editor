@@ -1,9 +1,13 @@
 package id.limone
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -18,6 +22,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.nio.file.CopyOption
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
@@ -26,12 +31,16 @@ import kotlin.concurrent.thread
 /** Pohon file. beforeChange menyimpan editor, afterChange menyesuaikan file yang terbuka. */
 class Explorer(
     private val activity: Activity,
-    private val root: File,
+    private val home: File,
     private val icons: Typeface,
     private val open: (File) -> Unit,
     private val beforeChange: () -> Boolean,
     private val afterChange: () -> Unit
 ) : LinearLayout(activity) {
+
+    private val prefs = activity.getSharedPreferences("explorer", Context.MODE_PRIVATE)
+    private var root = home
+    private val workspace by lazy { text("", 13f) }
 
     private val expanded = mutableSetOf<String>()
     private var selected: String? = null
@@ -54,6 +63,9 @@ class Explorer(
             addView(button("\uEA7C") { options() })
         }
         addView(header, LayoutParams(MATCH_PARENT, dp(48)))
+        workspace.setOnClickListener { chooseWorkspace() }
+        workspace.setSingleLine(true)
+        addView(workspace, LayoutParams(MATCH_PARENT, dp(36)))
         val search = EditText(activity).apply {
             hint = "Cari file atau folder..."
             textSize = 14f
@@ -76,7 +88,51 @@ class Explorer(
             addView(tree)
         }
         addView(ScrollView(activity).apply { addView(wide) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        // Folder terakhir dipakai lagi bila masih bisa dibaca
+        val last = prefs.getString("root", null)?.let(::File)
+        use(if (last != null && (last == home || allowed()) && last.listFiles() != null) last else home)
+    }
+
+    private fun allowed() =
+        activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun use(dir: File) {
+        root = dir
+        expanded.clear()
+        selected = null
+        prefs.edit().putString("root", dir.path).apply()
+        workspace.text = "Workspace: " + (if (dir == home) "Home aplikasi" else dir.name) + " \u25BE"
         refresh()
+    }
+
+    private fun chooseWorkspace() {
+        val items = arrayOf("Home aplikasi", "Penyimpanan HP...")
+        AlertDialog.Builder(activity).setTitle("Buka workspace")
+            .setItems(items) { _, i -> if (i == 0) use(home) else openStorage() }
+            .show()
+    }
+
+    /** Meminta izin bila belum ada; dipanggil lagi oleh activity setelah diizinkan. */
+    fun openStorage() {
+        if (!allowed()) {
+            activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), STORAGE_REQUEST)
+            return
+        }
+        browse(Environment.getExternalStorageDirectory())
+    }
+
+    private fun browse(dir: File) {
+        val top = Environment.getExternalStorageDirectory()
+        val folders = dir.listFiles()?.filter { it.isDirectory && (showHidden || !it.name.startsWith(".")) }
+            ?.sortedBy { it.name.lowercase() } ?: return toast("Tidak bisa membaca ${dir.name}")
+        val up = if (dir == top) emptyList() else listOf("..")
+        AlertDialog.Builder(activity).setTitle(dir.path)
+            .setItems((up + folders.map { it.name + "/" }).toTypedArray()) { _, i ->
+                browse(if (i < up.size) dir.parentFile!! else folders[i - up.size])
+            }
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Buka folder ini") { _, _ -> use(dir) }
+            .show()
     }
 
     fun refresh() {
@@ -113,6 +169,7 @@ class Explorer(
         thread {
             val found = root.walkTopDown()
                 .onEnter { it == root || (it.name != "node_modules" && it.name != ".git" && !isLink(it) && (hidden || !it.name.startsWith("."))) }
+                .takeWhile { id == searchId }
                 .filter { it != root && it.name.contains(text, ignoreCase = true) && (hidden || !it.name.startsWith(".")) }
                 .take(200)
                 .toList()
@@ -240,7 +297,12 @@ class Explorer(
         if (move) clip = null
         thread {
             val ok = runCatching {
-                if (move) Files.move(source.toPath(), target.toPath()) else copy(source, target)
+                if (!move) copy(source, target)
+                else if (!source.renameTo(target)) {
+                    // Beda penyimpanan: salin dulu, sumber dihapus hanya bila salinan lengkap
+                    copy(source, target)
+                    check(delete(source)) { "Sumber tidak terhapus" }
+                }
             }.isSuccess
             activity.runOnUiThread {
                 if (!ok) toast("Gagal menempel ${source.name}")
@@ -253,7 +315,10 @@ class Explorer(
 
     /** Symlink disalin sebagai tautan, tidak diikuti. */
     private fun copy(source: File, target: File) {
-        Files.copy(source.toPath(), target.toPath(), LinkOption.NOFOLLOW_LINKS, StandardCopyOption.COPY_ATTRIBUTES)
+        // Atribut (termasuk izin eksekusi) hanya dipertahankan di home; /sdcard tidak mendukungnya
+        val options = mutableListOf<CopyOption>(LinkOption.NOFOLLOW_LINKS)
+        if (target.path.startsWith(home.path + File.separator)) options.add(StandardCopyOption.COPY_ATTRIBUTES)
+        Files.copy(source.toPath(), target.toPath(), *options.toTypedArray())
         if (!isLink(source) && source.isDirectory) {
             val children = source.listFiles() ?: error("Tidak bisa membaca ${source.name}")
             children.forEach { copy(it, File(target, it.name)) }
@@ -317,4 +382,8 @@ class Explorer(
     private fun toast(message: String) = Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val STORAGE_REQUEST = 1
+    }
 }
