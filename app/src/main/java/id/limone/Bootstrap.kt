@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
 import java.util.zip.ZipInputStream
 
 /** Memasang bootstrap (bash, node, npm, git) dan menjalankan perintah di dalamnya. */
@@ -19,12 +20,32 @@ class Bootstrap(private val context: Context) {
     fun terminalEnvironment(): Array<String> {
         home.mkdirs()
         File(prefix, "tmp").mkdirs()
+        fixScriptPaths()
         val env = HashMap(System.getenv())
         env.putAll(prefixEnvironment())
         env["HOME"] = home.path
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
         return env.map { "${it.key}=${it.value}" }.toTypedArray()
+    }
+
+    /**
+     * Skrip bawaan termux-tools masih menunjuk /data/data/com.termux. Hanya skrip teks yang diubah;
+     * diperiksa tiap sesi karena pembaruan paket bisa mengembalikannya.
+     */
+    private fun fixScriptPaths() {
+        val scripts = listOf("bin", "etc", "etc/profile.d").flatMap { File(prefix, it).listFiles().orEmpty().toList() }
+        scripts.filter { it.isFile && !Files.isSymbolicLink(it.toPath()) && it.length() < 200_000 }.forEach { file ->
+            runCatching {
+                val isScript = file.name.endsWith(".sh") ||
+                    file.inputStream().use { it.read() == '#'.code && it.read() == '!'.code }
+                if (!isScript) return@runCatching
+                val text = file.readText(Charsets.ISO_8859_1)
+                val fixed = text.replace("/data/data/com.termux/", "/data/data/${context.packageName}/")
+                // writeText menimpa isi saja, izin eksekusi tetap
+                if (fixed != text) file.writeText(fixed, Charsets.ISO_8859_1)
+            }
+        }
     }
 
     private fun prefixEnvironment(): Map<String, String> {

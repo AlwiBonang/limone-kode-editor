@@ -27,7 +27,8 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji terminal di HP (belum di-build, belum diuji): bash, node, npm, git, tombol Ctrl/Alt/panah, salin/tempel. Setelah itu banyak sesi (belum dikerjakan). Outline menunggu T5.
+1. Uji ulang terminal setelah perbaikan path (belum di-build, belum diuji), lalu banyak sesi. Outline menunggu T5.
+2a. `pkg`/`apt install` memakai repo resmi Termux (paket dibuat untuk com.termux), jangan dipakai di Limone; perlu repo sendiri atau paket tambahan dimasukkan ke bootstrap (belum diputuskan).
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 
 ## Belum pasti
@@ -77,3 +78,4 @@
 - T3 warna sintaks: `Syntax.kt`, grammar dan tema Dark+ dari VS Code 1.151.1 di `assets/textmate` (HTML, CSS, JS, JSX, TS, TSX, JSON, JSONC, Markdown), dependensi language-textmate dan oniguruma-native 0.24.7; latar #0B0C0F. Semantic highlighting menyusul di T5. `Syntax.kt` lolos cek tipe terhadap sumber sora-editor. Pemuatan grammar belum diuji saat jalan; belum di-build.
 - Pengguna melaporkan T3 warna sintaks sudah dites dan aman. T3 dicentang; uji tutup tab dan rename/delete file terbuka belum dilaporkan khusus.
 - T4 bagian 1 (belum di-build, belum diuji): `Terminal.kt` satu sesi bash, baris tombol, tombol terminal menggantikan "Uji Node". terminal-emulator + terminal-view Termux v0.118.3 (Apache 2.0) disalin ke `app/` (bukan modul `terminal/` seperti di DESIGN), dibangun dengan ndkBuild, hanya arm64-v8a. Sesi tidak dijaga foreground service, bisa dimatikan Android saat di latar belakang. Kode Kotlin/Java diperiksa tipe; build native dan resource belum diuji.
+- Uji di HP (tangkapan layar): terminal T4 jalan, tetapi muncul `Permission denied` untuk `/data/data/com.termux` dari `etc/profile.d/init-termux-properties.sh`. Bootstrap diperiksa: biner memakai id.limone, skrip termux-tools masih com.termux. `Bootstrap.kt` kini mengganti path itu di skrip sebelum sesi dibuat.
