@@ -5,7 +5,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,7 +30,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
 import org.eclipse.lsp4j.CompletionItem as LspItem
 
-/** Popup saran ala VS Code (docs/referensi/editor.png): ikon codicon, sumber, dan panel dokumentasi. */
+/** Popup saran selebar area teks: ikon codicon, detail di baris terpilih, dokumentasi lewat tombol info. */
 class CompletionPopup(
     private val code: CodeEditor,
     private val codicon: Typeface,
@@ -43,6 +47,8 @@ class CompletionPopup(
     /** Ruang dari bawah baris kursor sampai bawah editor. */
     private var space = 0
     private var shown: LimoneItem? = null
+    /** Panel dokumentasi hanya tampil setelah tombol info diketuk. */
+    private var docsOpen = false
 
     private lateinit var panel: LinearLayout
     private lateinit var signature: TextView
@@ -51,7 +57,7 @@ class CompletionPopup(
     init {
         setLayout(Frame())
         setAdapter(rows)
-        code.colorScheme.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, Color.parseColor("#6CB6FF"))
+        code.colorScheme.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, Color.parseColor(MATCHED))
         code.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> onEdit(event) }
     }
 
@@ -82,6 +88,11 @@ class CompletionPopup(
         hide()
     }
 
+    override fun hide() {
+        docsOpen = false
+        super.hide()
+    }
+
     /** Tinggi yang diberikan sora hanya untuk daftar; panel dokumentasi ditambahkan di bawahnya. */
     override fun setSize(width: Int, height: Int) {
         listHeight = height
@@ -94,7 +105,7 @@ class CompletionPopup(
         val rowHeight = code.rowHeight
         var top = code.layout.getCharLayoutOffset(cursor.rightLine, cursor.rightColumn)[0] - code.offsetY + rowHeight / 2f
         var rest = code.height - top
-        val wanted = dp * (ROW * 4 + PANEL_MAX)
+        val wanted = dp * ROW * ROWS
         if (rest < wanted && scrollEditor) {
             var offset = 0
             // Gulung editor ke atas, tapi baris kursor tetap terlihat
@@ -105,13 +116,14 @@ class CompletionPopup(
             }
             code.scroller.startScroll(code.offsetX, code.offsetY, 0, offset, 0)
         }
-        val margin = dp * 8
-        val width = minOf(code.width - margin * 2, dp * MAX_WIDTH).toInt()
-        val left = minOf(code.updateCursorAnchor() - dp * 40, code.width - width - margin).coerceAtLeast(margin)
+        // Mulai dari tepi area teks sampai tepi kanan editor
+        val left = code.measureTextRegionOffset().coerceIn(0f, dp * MAX_LEFT)
+        val width = (code.width - left).toInt()
         val row = dp(ROW)
         space = rest.toInt()
         // Selalu kelipatan tinggi baris supaya baris terakhir tidak terpotong
-        maxHeight = row * ((space - dp(PANEL_MAX) - border()) / row).coerceIn(2, 5)
+        val panelSpace = if (docsOpen) dp(PANEL_MAX) else 0
+        maxHeight = row * ((space - panelSpace - border()) / row).coerceIn(2, ROWS)
         setLocation(left.toInt() + code.offsetX, top.toInt() + code.offsetY)
         super.setSize(width, listHeight + panelHeight + border())
     }
@@ -128,6 +140,16 @@ class CompletionPopup(
         resolve(item) { if (shown === item) render(item) }
     }
 
+    private fun toggleDocs(item: LimoneItem) {
+        docsOpen = !docsOpen
+        shown = item
+        updateCompletionWindowPosition(false)
+        render(item)
+        resolve(item) {
+            if (shown === item) render(item)
+        }
+    }
+
     private fun render(item: LimoneItem) {
         val detail = resolved[item.source]?.detail ?: item.source.detail ?: ""
         val doc = (resolved[item.source]?.documentation ?: item.source.documentation)
@@ -140,7 +162,7 @@ class CompletionPopup(
         documentation.text = doc
         documentation.visibility = if (doc.isEmpty()) View.GONE else View.VISIBLE
         var next = 0
-        if (shownDetail.isNotEmpty() || doc.isNotEmpty()) {
+        if (docsOpen && (shownDetail.isNotEmpty() || doc.isNotEmpty())) {
             panel.visibility = View.VISIBLE
             panel.measure(
                 View.MeasureSpec.makeMeasureSpec(width - border(), View.MeasureSpec.EXACTLY),
@@ -172,6 +194,8 @@ class CompletionPopup(
                 if (result.additionalTextEdits != null) source.additionalTextEdits = result.additionalTextEdits
                 resolved[source] = result
                 done()
+                // Detail di baris terpilih baru tersedia setelah resolve
+                rows.notifyDataSetChanged()
             }
         }
     }
@@ -239,9 +263,9 @@ class CompletionPopup(
             return LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#15191F"))
+                    setColor(Color.parseColor("#17191E"))
                     setStroke(dp(1), Color.parseColor(BORDER))
-                    cornerRadius = 8 * code.dpUnit
+                    cornerRadius = 4 * code.dpUnit
                 }
                 clipToOutline = true
                 setPadding(dp(1), dp(1), dp(1), dp(1))
@@ -262,7 +286,7 @@ class CompletionPopup(
         }
     }
 
-    private class Holder(val icon: TextView, val label: TextView, val source: TextView)
+    private class Holder(val icon: TextView, val label: TextView, val source: TextView, val info: TextView)
 
     private inner class Rows : EditorCompletionAdapter() {
         override fun getItemHeight() = dp(ROW)
@@ -273,40 +297,61 @@ class CompletionPopup(
             val item = getItem(position)
             // Belum ada pilihan berarti baris pertama yang akan diterima, jadi itu yang disorot
             val selected = isCurrentCursorPosition || (currentPosition == -1 && position == 0)
-            view.setBackgroundColor(if (selected) Color.parseColor("#1D3053") else Color.TRANSPARENT)
+            view.setBackgroundColor(if (selected) Color.parseColor("#2A2D34") else Color.TRANSPARENT)
             val (glyph, color) = icon(item.kind)
             holder.icon.text = glyph
             holder.icon.setTextColor(Color.parseColor(color))
-            holder.label.text = item.label
+            holder.label.text = bold(item.label)
             holder.label.paintFlags = if (item.deprecated) {
                 holder.label.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             } else {
                 holder.label.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             }
-            holder.source.text = item.desc
+            val detail = (item as? LimoneItem)?.let { resolved[it.source]?.detail } ?: item.desc
+            holder.source.text = detail
+            holder.source.visibility = if (selected) View.VISIBLE else View.GONE
+            holder.info.visibility = if (selected && item is LimoneItem) View.VISIBLE else View.GONE
+            holder.info.setOnClickListener { if (item is LimoneItem) toggleDocs(item) }
             if (selected && item is LimoneItem) code.post { showInfo(item) }
             return view
         }
 
         private fun createRow(): View {
             val icon = text(14f, "#CCCCCC", codicon).apply { gravity = Gravity.CENTER }
-            val label = text(13f, "#D4D4D4", mono).apply {
+            val label = text(13.5f, "#A9AFBA").apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
             val source = text(11f, "#9AA0AC").apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.MIDDLE
-                maxWidth = dp(100)
+                maxWidth = dp(150)
+            }
+            // Codicon "info"; tidak mengambil fokus supaya ketukan baris tetap memilih saran
+            val info = text(14f, "#9AA0AC", codicon).apply {
+                text = "\uEA74"
+                gravity = Gravity.CENTER
+                isFocusable = false
             }
             return LinearLayout(code.context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = AbsListView.LayoutParams(MATCH_PARENT, dp(ROW))
-                setPadding(dp(4), 0, dp(8), 0)
+                setPadding(dp(4), 0, dp(2), 0)
                 addView(icon, LinearLayout.LayoutParams(dp(24), WRAP_CONTENT))
                 addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
                 addView(source, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
-                tag = Holder(icon, label, source)
+                addView(info, LinearLayout.LayoutParams(dp(28), MATCH_PARENT))
+                tag = Holder(icon, label, source, info)
+            }
+        }
+    }
+
+    /** Huruf yang cocok (sudah diwarnai sora) sekaligus ditebalkan. */
+    private fun bold(label: CharSequence): CharSequence {
+        if (label !is Spanned) return label
+        return SpannableString(label).apply {
+            label.getSpans(0, label.length, ForegroundColorSpan::class.java).forEach {
+                setSpan(StyleSpan(Typeface.BOLD), label.getSpanStart(it), label.getSpanEnd(it), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
     }
@@ -344,8 +389,11 @@ class CompletionPopup(
     }
 
     private companion object {
-        const val ROW = 28
-        const val MAX_WIDTH = 300
+        const val ROW = 22
+        const val ROWS = 6
+        /** Batas jarak dari tepi kiri, bila area nomor baris sangat lebar. */
+        const val MAX_LEFT = 48
+        const val MATCHED = "#42A5F5"
         /** Perkiraan tinggi panel terbesar: dua baris tanda tangan dan satu baris dokumentasi. */
         const val PANEL_MAX = 64
         const val BORDER = "#2E3440"
