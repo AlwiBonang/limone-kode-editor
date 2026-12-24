@@ -15,6 +15,7 @@ import android.widget.AbsListView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.completion.CompletionItemKind
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.CompletionLayout
@@ -51,6 +52,27 @@ class CompletionPopup(
         setLayout(Frame())
         setAdapter(rows)
         code.colorScheme.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, Color.parseColor("#6CB6FF"))
+        code.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> onEdit(event) }
+    }
+
+    /** Jeda lebih lama dari batas pembatalan sora (70 ms); kurang dari itu popup malah ditutup. */
+    private val reopen = Runnable {
+        val cursor = code.cursor
+        if (cursor.isSelected || cursor.leftColumn == 0) return@Runnable
+        val before = code.text.getLine(cursor.leftLine)[cursor.leftColumn - 1]
+        if (before.isLetterOrDigit() || before == '_' || before == '$' || before == '.') requireCompletion()
+    }
+
+    /**
+     * sora hanya memperbarui saran saat menghapus bila popup sedang terbuka. Di HP tidak ada
+     * Ctrl+Space, jadi menghapus satu huruf juga membuka popup lagi.
+     */
+    private fun onEdit(event: ContentChangeEvent) {
+        code.removeCallbacks(reopen)
+        val oneCharDeleted = event.action == ContentChangeEvent.ACTION_DELETE && !event.isCausedByUndoManager &&
+            event.changeStart.line == event.changeEnd.line && event.changeEnd.column - event.changeStart.column == 1
+        // Popup terbuka tanpa teks composing sudah ditangani sora sendiri
+        if (oneCharDeleted && (!isShowing || code.hasComposingText())) code.postDelayed(reopen, 100)
     }
 
     fun reset() {

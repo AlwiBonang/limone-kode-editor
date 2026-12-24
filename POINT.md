@@ -96,3 +96,4 @@
 - Belum dikerjakan dari DESIGN.md: preselect, commitCharacters, Ctrl+Space, panel dokumentasi di samping pada layar lebar, kotak warna Tailwind.
 - T5b berhasil di-build dan popup muncul di HP (tangkapan layar pengguna). Keluhan: popup terlalu besar, panel bawah kosong besar, baris ketiga terpotong.
 - Diperbaiki: lebar maks. 300dp mengikuti kursor, baris 28dp, teks lebih kecil, tinggi panel mengikuti isi (disembunyikan bila hanya mengulang label atau tidak muat), daftar selalu kelipatan baris. Belum di-build, belum diuji.
+- Keluhan: setelah memilih saran lalu menghapus huruf satu per satu, popup tidak muncul lagi. Sebab (dari sumber sora): saat menghapus, saran hanya diperbarui bila popup sedang terbuka. `CompletionPopup` sekarang membuka lagi 100 ms setelah satu huruf dihapus. Belum di-build, belum diuji. Apakah ukuran popup baru sudah pas: belum dilaporkan.
