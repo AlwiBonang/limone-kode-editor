@@ -27,9 +27,8 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji di HP: menu tekan lama baru, geser activity bar, dan Limone muncul di "Buka dengan" (belum diuji). Setelah itu T3 grammar; Outline disarankan menunggu T5.
+1. Uji T3 warna sintaks di HP (belum di-build, belum diuji), lalu bandingkan dengan VS Code. Setelah itu T4 terminal; Outline menunggu T5.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
-3. Sisa T3: grammar semua bahasa.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -74,3 +73,5 @@
 - Pengguna melaporkan mode tampilan Tree/Compact/List/Grid sudah di-build dan aman.
 - Menambah menu tekan lama Buka, Buka di Tab Baru (sama dengan Buka karena tiap file sudah jadi tab), Buka dengan (`FileShare.kt`, hanya baca), Properties (ada Salin path), Reveal in Storage (hanya penyimpanan HP; bila gagal path disalin), serta geser activity bar untuk menutup drawer. Cek tipe `Explorer.kt`, `FileShare.kt`, dan potongan geser lolos; `MainActivity.kt` utuh tidak diperiksa. Belum di-build, belum diuji.
 - Pengguna melaporkan Limone tidak muncul di daftar "Buka dengan". Ditambahkan intent-filter VIEW/EDIT, `Incoming.kt`, dan `singleTask`: file asli dipakai bila path-nya bisa ditulis, selain itu disalin ke home/Diterima. `Incoming.kt` lolos cek tipe; `MainActivity.kt` tidak bisa diperiksa penuh (tidak ada sora-editor). Belum di-build, belum diuji.
+- Pengguna melaporkan Limone muncul di "Buka dengan" dan sudah berhasil jalan.
+- T3 warna sintaks: `Syntax.kt`, grammar dan tema Dark+ dari VS Code 1.151.1 di `assets/textmate` (HTML, CSS, JS, JSX, TS, TSX, JSON, JSONC, Markdown), dependensi language-textmate dan oniguruma-native 0.24.7; latar #0B0C0F. Semantic highlighting menyusul di T5. `Syntax.kt` lolos cek tipe terhadap sumber sora-editor. Pemuatan grammar belum diuji saat jalan; belum di-build.

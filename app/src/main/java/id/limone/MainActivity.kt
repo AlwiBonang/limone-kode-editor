@@ -118,6 +118,7 @@ class MainActivity : Activity() {
             setColorScheme(SchemeVS2019())
             isEditable = false
         }
+        Syntax.setup(assets, editor).onFailure { toast("Warna sintaks gagal dimuat: ${it.message}") }
         // Perbandingan ditunda sebentar supaya mengetik di file besar tidak tersendat
         editor.subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
             editor.removeCallbacks(checkDirty)
@@ -383,6 +384,7 @@ class MainActivity : Activity() {
         active = tab
         editor.isEditable = tab != null
         keys.visibility = if (tab == null) View.GONE else View.VISIBLE
+        editor.setEditorLanguage(Syntax.language(tab?.file))
         if (tab == null) {
             editor.setText("")
         } else {

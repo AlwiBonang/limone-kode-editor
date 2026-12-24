@@ -48,4 +48,7 @@ android {
 
 dependencies {
     implementation("io.github.rosemoe:editor:0.24.7")
+    implementation("io.github.rosemoe:language-textmate:0.24.7")
+    // Mesin regex yang sama dengan VS Code
+    implementation("io.github.rosemoe:oniguruma-native:0.24.7")
 }
