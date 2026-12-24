@@ -61,3 +61,5 @@
 - Pengguna melaporkan uji di HP berhasil: akses penyimpanan HP dan pemilih Workspace beserta daftar folder terakhir.
 - Pengguna memutuskan tab dan simpan dikerjakan sebelum sisa T2.
 - T3 sebagian (`MainActivity.kt`; belum di-build, belum diuji): banyak tab, penanda belum disimpan, tombol simpan, konfirmasi saat menutup tab. Simpan otomatis saat ganti file dihapus; saat keluar aplikasi masih menyimpan semua.
+- Tangkapan layar pengguna: versi tab sudah jalan di HP (dua tab terbuka). Butir uji lain belum dilaporkan.
+- Pengguna menanyakan undo. Ditambahkan baris tombol di atas keyboard: Undo, Redo, Tab, panah, simbol (belum di-build, belum diuji). Esc dan pengaturan tombol belum ada.

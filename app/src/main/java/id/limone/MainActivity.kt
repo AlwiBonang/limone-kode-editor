@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var tabBar: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
     private lateinit var icons: Typeface
+    private lateinit var keys: HorizontalScrollView
 
     /** Satu file terbuka. content menyimpan teks beserta riwayat undo-nya. */
     private class Tab(val file: File, var content: Content, var saved: String) {
@@ -103,6 +105,7 @@ class MainActivity : Activity() {
             editor.removeCallbacks(checkDirty)
             editor.postDelayed(checkDirty, 300)
         }
+        keys = buildKeys()
         renderTabs()
 
         logView = TextView(this).apply {
@@ -123,6 +126,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0B0C0F"))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
         }
         drawer = buildDrawer(codicon)
@@ -130,6 +134,42 @@ class MainActivity : Activity() {
             addView(main)
             addView(drawer)
         })
+    }
+
+    /** Baris tombol di atas keyboard. */
+    private fun buildKeys(): HorizontalScrollView {
+        val row = LinearLayout(this)
+        fun key(value: String, hint: String, icon: Boolean = false, action: () -> Unit) {
+            val button = label(value, if (icon) 20f else 15f).apply {
+                if (icon) typeface = icons
+                gravity = Gravity.CENTER
+                contentDescription = hint
+                minWidth = dp(46)
+                setPadding(dp(10), 0, dp(10), 0)
+                setOnClickListener { action() }
+            }
+            row.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        }
+        fun press(code: Int) {
+            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        key("\uEAE2", "Undo", true) { editor.undo() }
+        key("\uEBB0", "Redo", true) { editor.redo() }
+        key("Tab", "Tab") { editor.insertText("\t", 1) }
+        key("\u2190", "Kiri") { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        key("\u2191", "Atas") { press(KeyEvent.KEYCODE_DPAD_UP) }
+        key("\u2193", "Bawah") { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        key("\u2192", "Kanan") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        listOf("<", ">", "{", "}", "(", ")", "/", "=", "\"", "'").forEach { symbol ->
+            key(symbol, symbol) { editor.insertText(symbol, 1) }
+        }
+        return HorizontalScrollView(this).apply {
+            setBackgroundColor(PANEL)
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(row, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        }
     }
 
     private fun buildDrawer(codicon: Typeface): FrameLayout {
@@ -240,6 +280,7 @@ class MainActivity : Activity() {
         }
         active = tab
         editor.isEditable = tab != null
+        keys.visibility = if (tab == null) View.GONE else View.VISIBLE
         if (tab == null) {
             editor.setText("")
         } else {
