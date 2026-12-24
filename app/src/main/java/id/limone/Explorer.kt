@@ -3,11 +3,15 @@ package id.limone
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -601,10 +605,22 @@ class Explorer(
         if (file.isDirectory) {
             items.addAll(0, listOf("New File", "New Folder"))
             if (clip != null) items.add("Paste")
+        } else {
+            items.addAll(0, listOf("Buka", "Buka di Tab Baru", "Buka dengan"))
         }
+        if (inStorage(file)) items.add("Reveal in Storage")
+        items.add("Properties")
         AlertDialog.Builder(activity).setTitle(file.name)
             .setItems(items.toTypedArray()) { _, i ->
                 when (items[i]) {
+                    "Buka", "Buka di Tab Baru" -> {
+                        selected = file.path
+                        open(file)
+                        refresh()
+                    }
+                    "Buka dengan" -> openWith(file)
+                    "Reveal in Storage" -> revealInStorage(file)
+                    "Properties" -> properties(file)
                     "New File" -> create(file, false)
                     "New Folder" -> create(file, true)
                     "Rename" -> rename(file)
@@ -618,6 +634,65 @@ class Explorer(
                     "Tambah ke Favorit", "Hapus dari Favorit" -> toggleFavorite(file)
                 }
             }.show()
+    }
+
+    private fun openWith(file: File) {
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(FileShare.uri(activity, file), FileShare.mime(file))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Isi yang belum disimpan tidak ikut terbaca aplikasi lain
+        if (file in unsaved()) toast("Yang dibuka versi terakhir disimpan")
+        runCatching { activity.startActivity(Intent.createChooser(intent, "Buka dengan")) }
+            .onFailure { toast("Tidak ada aplikasi yang bisa membuka") }
+    }
+
+    private fun inStorage(file: File): Boolean {
+        val top = Environment.getExternalStorageDirectory().path
+        return file.path == top || file.path.startsWith(top + File.separator)
+    }
+
+    /** Membuka folder di pengelola file HP; bila tidak didukung, path disalin. */
+    private fun revealInStorage(file: File) {
+        val dir = if (file.isDirectory) file else file.parentFile ?: return
+        val relative = dir.path.removePrefix(Environment.getExternalStorageDirectory().path).trimStart('/')
+        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$relative")
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+        runCatching { activity.startActivity(intent) }.onFailure { copyPath(file) }
+    }
+
+    private fun copyPath(file: File) {
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("path", file.path))
+        toast("Path disalin")
+    }
+
+    private fun properties(file: File) {
+        val kind = if (isLink(file)) "Symlink" else if (file.isDirectory) "Folder" else "File"
+        fun message(size: String) =
+            "Jenis: $kind\nUkuran: $size\nDiubah: ${date(file)}\nLokasi: ${file.path}"
+        val folder = file.isDirectory && !isLink(file)
+        val dialog = AlertDialog.Builder(activity).setTitle(file.name)
+            .setMessage(message(if (folder) "Menghitung..." else Formatter.formatFileSize(activity, file.length())))
+            .setNeutralButton("Salin path") { _, _ -> copyPath(file) }
+            .setPositiveButton("Tutup", null)
+            .show()
+        if (!folder) return
+        // Ukuran folder dihitung di latar belakang; symlink tidak diikuti
+        thread {
+            var total = 0L
+            var count = 0
+            file.walkTopDown()
+                .onEnter { it == file || !isLink(it) }
+                .takeWhile { dialog.isShowing }
+                .filter { it.isFile && !isLink(it) }
+                .forEach {
+                    total += it.length()
+                    count++
+                }
+            activity.runOnUiThread {
+                dialog.setMessage(message(Formatter.formatFileSize(activity, total) + " ($count file)"))
+            }
+        }
     }
 
     private fun create(dir: File, folder: Boolean) = ask(if (folder) "New Folder" else "New File", "") { name ->

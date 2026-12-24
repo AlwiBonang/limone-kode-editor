@@ -11,7 +11,9 @@ import android.os.Environment
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -27,6 +29,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.SchemeVS2019
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -216,7 +219,30 @@ class MainActivity : Activity() {
             isClickable = true
         }
 
-        val activityBar = LinearLayout(this).apply {
+        // Geser activity bar ke arah tepi layar untuk menutup drawer
+        val activityBar = object : LinearLayout(this) {
+            private var startX = 0f
+            private var startY = 0f
+            private val slop = ViewConfiguration.get(context).scaledTouchSlop
+
+            private fun swiped(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    startX = event.rawX
+                    startY = event.rawY
+                    return false
+                }
+                if (event.actionMasked != MotionEvent.ACTION_MOVE) return false
+                val dx = (event.rawX - startX) * (if (ACTIVITY_BAR_LEFT) -1 else 1)
+                return dx > slop * 2 && dx > abs(event.rawY - startY)
+            }
+
+            override fun onInterceptTouchEvent(event: MotionEvent) = swiped(event)
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (swiped(event)) showDrawer(false)
+                return true
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0C0E13"))
             isClickable = true

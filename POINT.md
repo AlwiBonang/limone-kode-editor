@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji mode Tree/Compact/List/Grid di HP (belum di-build, belum diuji). Setelah itu sisa T2 (belum dikerjakan): sisa menu tekan lama dan geser dari activity bar untuk menutup drawer; Outline terakhir.
+1. Uji di HP: menu Buka, Buka di Tab Baru, Buka dengan, Properties, Reveal in Storage, geser activity bar (belum di-build, belum diuji). Setelah itu T3 grammar; Outline disarankan menunggu T5.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 3. Sisa T3: grammar semua bahasa.
 
@@ -71,3 +71,5 @@
 - Menambah ikon per jenis file, tampil/sembunyi ukuran dan tanggal, Compact Folders. Belum di-build, belum diuji.
 - Pengguna melaporkan ikon per jenis file, ukuran/tanggal, dan Compact Folders sudah diuji dan aman.
 - Menambah mode tampilan Explorer lewat menu opsi: Tree (bawaan), Compact (pohon dengan baris rapat), List (satu folder per layar), Grid (kotak 3 kolom); pilihan diingat. Diperiksa tipe (kotlinc 2.2.20 + android.jar API 23, penyesuaian API hanya di salinan sementara). Belum di-build, belum diuji.
+- Pengguna melaporkan mode tampilan Tree/Compact/List/Grid sudah di-build dan aman.
+- Menambah menu tekan lama Buka, Buka di Tab Baru (sama dengan Buka karena tiap file sudah jadi tab), Buka dengan (`FileShare.kt`, hanya baca), Properties (ada Salin path), Reveal in Storage (hanya penyimpanan HP; bila gagal path disalin), serta geser activity bar untuk menutup drawer. Cek tipe `Explorer.kt`, `FileShare.kt`, dan potongan geser lolos; `MainActivity.kt` utuh tidak diperiksa. Belum di-build, belum diuji.
