@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Sisa T2, usulan urutan (belum dikerjakan): ikon/ukuran/tanggal dan Compact Folders sudah ditulis (belum di-build, belum diuji); lalu mode List/Grid/Compact/Tree; lalu Outline, sisa menu, geser dari activity bar untuk menutup drawer.
+1. Uji mode Tree/Compact/List/Grid di HP (belum di-build, belum diuji). Setelah itu sisa T2 (belum dikerjakan): sisa menu tekan lama dan geser dari activity bar untuk menutup drawer; Outline terakhir.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 3. Sisa T3: grammar semua bahasa.
 
@@ -69,3 +69,5 @@
 - Menambah buka cepat (tombol kaca pembesar di top bar dan Ctrl+P) serta Favorit (tekan lama file/folder). Belum di-build, belum diperiksa tipe (tidak ada kotlinc), belum diuji.
 - Pengguna melaporkan buka cepat dan Favorit berhasil di HP.
 - Menambah ikon per jenis file, tampil/sembunyi ukuran dan tanggal, Compact Folders. Belum di-build, belum diuji.
+- Pengguna melaporkan ikon per jenis file, ukuran/tanggal, dan Compact Folders sudah diuji dan aman.
+- Menambah mode tampilan Explorer lewat menu opsi: Tree (bawaan), Compact (pohon dengan baris rapat), List (satu folder per layar), Grid (kotak 3 kolom); pilihan diingat. Diperiksa tipe (kotlinc 2.2.20 + android.jar API 23, penyesuaian API hanya di salinan sementara). Belum di-build, belum diuji.

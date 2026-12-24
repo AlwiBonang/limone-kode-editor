@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Environment
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.Formatter
 import android.view.Gravity
@@ -58,6 +59,11 @@ class Explorer(
     private var showHidden = true
     private var showInfo = prefs.getBoolean("info", false)
     private var compact = prefs.getBoolean("compact", true)
+    private var mode = prefs.getInt("mode", TREE).coerceIn(TREE, GRID)
+    // Folder yang sedang ditampilkan pada mode List dan Grid
+    private var folder = home
+    private val flat get() = mode == LIST || mode == GRID
+    private val target get() = if (flat) folder else root
     private var query = ""
     private var searchId = 0
     private val tree = LinearLayout(activity).apply { orientation = VERTICAL }
@@ -72,8 +78,8 @@ class Explorer(
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text("Explorer", 18f).apply { typeface = Typeface.DEFAULT_BOLD }, LayoutParams(0, MATCH_PARENT, 1f))
-            addView(button("\uEA7F") { create(root, false) })
-            addView(button("\uEA80") { create(root, true) })
+            addView(button("\uEA7F") { create(target, false) })
+            addView(button("\uEA80") { create(target, true) })
             addView(button("\uEB37") { refresh() })
             addView(button("\uEA7C") { options() })
         }
@@ -120,6 +126,7 @@ class Explorer(
 
     private fun use(dir: File) {
         root = dir
+        folder = dir
         if (dir != home) remember(dir)
         expanded.clear()
         selected = null
@@ -248,6 +255,10 @@ class Explorer(
                     else if (file.path.startsWith(root.path + File.separator)) {
                         expanded.add(file.path)
                         reveal(file)
+                        if (flat) {
+                            folder = file
+                            refresh()
+                        }
                     } else use(file)
                 }
                 setOnLongClickListener { toggleFavorite(file); true }
@@ -339,6 +350,7 @@ class Explorer(
     fun reveal(file: File) {
         if (file.path.startsWith(root.path + File.separator)) {
             selected = file.path
+            folder = file.parentFile ?: root
             var parent = file.parentFile
             while (parent != null && parent != root) {
                 expanded.add(parent.path)
@@ -355,13 +367,89 @@ class Explorer(
         renderRecent()
         tree.removeAllViews()
         if (query.isNotEmpty()) return search(searchId, query)
-        addChildren(root, 0)
-        if (tree.childCount == 0) tree.addView(text("Folder kosong", 13f))
+        if (!flat) {
+            addChildren(root, 0)
+            if (tree.childCount == 0) tree.addView(text("Folder kosong", 13f))
+            return
+        }
+        // Folder yang dihapus, dipindah, atau di luar workspace: kembali ke induk terdekat
+        while (folder != root && (!folder.isDirectory || !folder.path.startsWith(root.path + File.separator))) {
+            folder = folder.parentFile ?: root
+        }
+        showFolder()
     }
 
+    private fun showFolder() {
+        if (folder != root) {
+            tree.addView(text("\u2190  " + folder.relativeTo(root).path, 14f).apply {
+                isSingleLine = true
+                setOnClickListener {
+                    selected = folder.path
+                    folder = folder.parentFile ?: root
+                    refresh()
+                }
+            }, LayoutParams(MATCH_PARENT, dp(36)))
+        }
+        val files = visible(folder) ?: return toast("Tidak bisa membaca ${folder.name}")
+        if (files.isEmpty()) tree.addView(text("Folder kosong", 13f))
+        if (mode == LIST) {
+            files.forEach { tree.addView(row(it, 0, false, it.name), LayoutParams(MATCH_PARENT, dp(36))) }
+        } else {
+            files.chunked(3).forEach { group ->
+                val line = LinearLayout(activity)
+                group.forEach { line.addView(tile(it), LayoutParams(dp(84), WRAP_CONTENT)) }
+                tree.addView(line)
+            }
+        }
+    }
+
+    private fun visible(dir: File) =
+        dir.listFiles()?.let { all -> sort(all.filter { showHidden || !it.name.startsWith(".") }) }
+
+    private fun tile(file: File) = LinearLayout(activity).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(4), dp(8), dp(4), dp(8))
+        if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
+        if (file.isDirectory) {
+            addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(40), dp(32)))
+        } else {
+            addView(icon(fileGlyph(file)).apply { textSize = 28f }, LayoutParams(dp(40), dp(32)))
+        }
+        // Titik di depan nama: ada perubahan belum disimpan
+        val dot = if (isChanged(file)) "\u25CF " else ""
+        addView(text(dot + file.name, 12f).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (showInfo) {
+            val detail = if (file.isDirectory) "" else Formatter.formatShortFileSize(activity, file.length()) + "\n"
+            addView(text(detail + date(file), 10f).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, 0, 0, 0)
+                setTextColor(Color.parseColor("#8A8F9C"))
+            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        setOnClickListener { tap(file) }
+        setOnLongClickListener { menu(file); true }
+    }
+
+    private fun tap(file: File) {
+        selected = file.path
+        if (!file.isDirectory) open(file)
+        else if (flat) folder = file
+        else if (!expanded.remove(file.path)) expanded.add(file.path)
+        refresh()
+    }
+
+    private fun isChanged(file: File) =
+        file.path in changed || changed.any { it.startsWith(file.path + File.separator) }
+
     private fun addChildren(dir: File, depth: Int) {
-        val files = dir.listFiles() ?: return toast("Tidak bisa membaca ${dir.name}")
-        sort(files.filter { showHidden || !it.name.startsWith(".") }).forEach { file ->
+        val files = visible(dir) ?: return toast("Tidak bisa membaca ${dir.name}")
+        files.forEach { file ->
             // Compact Folders: folder yang isinya hanya satu folder digabung jadi satu baris
             val chain = mutableListOf(file)
             while (compact && chain.last().isDirectory && !isLink(chain.last())) {
@@ -373,7 +461,7 @@ class Explorer(
             val isOpen = last.path in expanded
             // Induk ikut ditandai terbuka, supaya tetap terbuka bila gabungannya pecah
             if (isOpen) chain.forEach { expanded.add(it.path) }
-            tree.addView(row(last, depth, isOpen, chain.joinToString("/") { it.name }), LayoutParams(MATCH_PARENT, dp(36)))
+            tree.addView(row(last, depth, isOpen, chain.joinToString("/") { it.name }), LayoutParams(MATCH_PARENT, dp(if (mode == COMPACT) 26 else 36)))
             if (last.isDirectory && isOpen) addChildren(last, depth + 1)
         }
     }
@@ -427,36 +515,53 @@ class Explorer(
             "Urutkan: Nama", "Urutkan: Tipe", "Urutkan: Ukuran", "Urutkan: Terakhir diubah",
             if (showHidden) "Sembunyikan file tersembunyi" else "Tampilkan file tersembunyi",
             "Tutup semua folder",
-            "Paste di folder utama",
+            if (flat) "Paste di folder ini" else "Paste di folder utama",
             if (showInfo) "Sembunyikan ukuran dan tanggal" else "Tampilkan ukuran dan tanggal",
-            if (compact) "Matikan Compact Folders" else "Nyalakan Compact Folders"
+            if (compact) "Matikan Compact Folders" else "Nyalakan Compact Folders",
+            "Tampilan: " + MODES[mode]
         ).also { it[order] = "\u2713 " + it[order] }
         AlertDialog.Builder(activity).setItems(items) { _, i ->
             when (i) {
                 in 0..3 -> order = i
                 4 -> showHidden = !showHidden
-                5 -> expanded.clear()
-                6 -> paste(root)
+                5 -> {
+                    expanded.clear()
+                    folder = root
+                }
+                6 -> paste(target)
                 7 -> showInfo = !showInfo
-                else -> compact = !compact
+                8 -> compact = !compact
+                else -> chooseMode()
             }
             prefs.edit().putBoolean("info", showInfo).putBoolean("compact", compact).apply()
             refresh()
         }.show()
     }
 
+    private fun chooseMode() {
+        AlertDialog.Builder(activity).setTitle("Tampilan")
+            .setSingleChoiceItems(MODES, mode) { dialog, i ->
+                mode = i
+                prefs.edit().putInt("mode", i).apply()
+                dialog.dismiss()
+                // Folder yang sedang dipilih tetap terlihat saat ganti tampilan
+                val current = selected?.let(::File)
+                if (current != null && current.exists()) reveal(current) else refresh()
+            }.show()
+    }
+
     private fun row(file: File, depth: Int, isOpen: Boolean, name: String) = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
         if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
-        val chevron = if (!file.isDirectory) "" else if (isOpen) "\uEAB4" else "\uEAB6"
+        val chevron = if (!file.isDirectory || flat) "" else if (isOpen) "\uEAB4" else "\uEAB6"
         addView(icon(chevron), LayoutParams(dp(22), MATCH_PARENT))
         if (file.isDirectory) {
             addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
         } else {
             addView(icon(fileGlyph(file)), LayoutParams(dp(20), MATCH_PARENT))
         }
-        addView(text(name, 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        addView(text(name, if (mode == COMPACT) 12f else 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         if (showInfo) {
             addView(text(info(file), 11f).apply {
                 isSingleLine = true
@@ -464,18 +569,10 @@ class Explorer(
             }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
         // Titik: file belum disimpan, atau folder yang berisi file seperti itu
-        if (file.path in changed || changed.any { it.startsWith(file.path + File.separator) }) {
+        if (isChanged(file)) {
             addView(icon("\uEA71").apply { textSize = 10f }, LayoutParams(dp(20), MATCH_PARENT))
         }
-        setOnClickListener {
-            selected = file.path
-            if (file.isDirectory) {
-                if (!expanded.remove(file.path)) expanded.add(file.path)
-            } else {
-                open(file)
-            }
-            refresh()
-        }
+        setOnClickListener { tap(file) }
         setOnLongClickListener { menu(file); true }
     }
 
@@ -491,9 +588,12 @@ class Explorer(
     }
 
     private fun info(file: File): String {
-        val date = SimpleDateFormat("dd/MM/yy HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
+        val date = date(file)
         return if (file.isDirectory) date else Formatter.formatShortFileSize(activity, file.length()) + "  \u00B7  " + date
     }
+
+    private fun date(file: File) =
+        SimpleDateFormat("dd/MM/yy HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
 
     private fun menu(file: File) {
         val items = mutableListOf("Rename", "Copy", "Cut", "Delete")
@@ -644,5 +744,10 @@ class Explorer(
 
     companion object {
         const val STORAGE_REQUEST = 1
+        private const val TREE = 0
+        private const val COMPACT = 1
+        private const val LIST = 2
+        private const val GRID = 3
+        private val MODES = arrayOf("Tree", "Compact", "List", "Grid")
     }
 }
