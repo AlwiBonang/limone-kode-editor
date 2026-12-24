@@ -27,10 +27,9 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda, geser dari activity bar untuk menutup drawer.
-2. T3: tab, penanda belum disimpan, tombol simpan, grammar.
-
-Usulan urutan (belum diputuskan): kerjakan tab dan simpan (T3) dulu, lalu sisa T2.
+1. Push, tunggu `Build APK`; uji tab: buka banyak file, pindah tab (kursor dan undo tetap), titik belum disimpan, tombol simpan, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
+2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda di Explorer, geser dari activity bar untuk menutup drawer.
+3. Sisa T3: grammar semua bahasa.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -60,3 +59,5 @@ Usulan urutan (belum diputuskan): kerjakan tab dan simpan (T3) dulu, lalu sisa T
 - Akses penyimpanan HP dan pemilih Workspace (home aplikasi atau folder di penyimpanan, diingat). Belum di-build, belum diuji.
 - Masukan pengguna: tidak mau memilih ulang folder tiap pindah dari home. Ditambahkan daftar 8 folder penyimpanan terakhir di pemilih Workspace. Belum di-build, belum diuji.
 - Pengguna melaporkan uji di HP berhasil: akses penyimpanan HP dan pemilih Workspace beserta daftar folder terakhir.
+- Pengguna memutuskan tab dan simpan dikerjakan sebelum sisa T2.
+- T3 sebagian (`MainActivity.kt`; belum di-build, belum diuji): banyak tab, penanda belum disimpan, tombol simpan, konfirmasi saat menutup tab. Simpan otomatis saat ganti file dihapus; saat keluar aplikasi masih menyimpan semua.

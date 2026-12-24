@@ -1,6 +1,7 @@
 package id.limone
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,10 +13,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.SchemeVS2019
 import java.io.File
@@ -31,21 +35,49 @@ class MainActivity : Activity() {
 
     private lateinit var drawer: FrameLayout
     private lateinit var explorer: Explorer
-    private lateinit var titleView: TextView
-    private var current: File? = null
-    private var savedText = ""
+    private lateinit var tabBar: LinearLayout
+    private lateinit var tabScroll: HorizontalScrollView
+    private lateinit var icons: Typeface
+
+    /** Satu file terbuka. content menyimpan teks beserta riwayat undo-nya. */
+    private class Tab(val file: File, var content: Content, var saved: String) {
+        var dirty = false
+        var line = 0
+        var column = 0
+    }
+
+    private val tabs = mutableListOf<Tab>()
+    private var active: Tab? = null
+    private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mono = Typeface.createFromAsset(assets, "fonts/JetBrainsMono-Regular.ttf")
         val codicon = Typeface.createFromAsset(assets, "fonts/codicon.ttf")
         window.statusBarColor = PANEL
+        icons = codicon
 
         val menu = label("\uEB94", 22f).apply {
             typeface = codicon
             setOnClickListener { showDrawer(true) }
         }
-        titleView = label("Limone Kode Editor", 16f).apply { isSingleLine = true }
+        tabBar = LinearLayout(this)
+        tabScroll = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            addView(tabBar)
+        }
+        val saveButton = label("\uEB4B", 20f).apply {
+            typeface = codicon
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Simpan"
+            setOnClickListener {
+                val tab = active
+                if (tab == null) toast("Belum ada file terbuka")
+                else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
+            }
+        }
         testButton = label("Uji Node", 14f).apply {
             setTextColor(Color.parseColor("#ABCDF9"))
             setOnClickListener { testNode() }
@@ -54,7 +86,8 @@ class MainActivity : Activity() {
             setBackgroundColor(PANEL)
             gravity = Gravity.CENTER_VERTICAL
             addView(menu, LinearLayout.LayoutParams(dp(52), MATCH_PARENT))
-            addView(titleView, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(testButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
 
@@ -63,8 +96,14 @@ class MainActivity : Activity() {
             setTypefaceLineNumber(mono)
             setTextSize(14f)
             setColorScheme(SchemeVS2019())
-            setText("export function App() {\n  return <h1>Limone</h1>\n}\n")
+            isEditable = false
         }
+        // Perbandingan ditunda sebentar supaya mengetik di file besar tidak tersendat
+        editor.subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
+            editor.removeCallbacks(checkDirty)
+            editor.postDelayed(checkDirty, 300)
+        }
+        renderTabs()
 
         logView = TextView(this).apply {
             typeface = mono
@@ -95,7 +134,7 @@ class MainActivity : Activity() {
 
     private fun buildDrawer(codicon: Typeface): FrameLayout {
         val home = File(filesDir, "home").apply { mkdirs() }
-        explorer = Explorer(this, home, codicon, ::openFile, ::save, ::checkCurrent)
+        explorer = Explorer(this, home, codicon, ::openFile, ::saveAll, ::closeMissing)
         val content = FrameLayout(this).apply {
             setBackgroundColor(PANEL)
             isClickable = true
@@ -172,41 +211,134 @@ class MainActivity : Activity() {
     }
 
     private fun openFile(file: File) {
-        if (!save()) return
+        tabs.find { it.file == file }?.let {
+            show(it)
+            showDrawer(false)
+            return
+        }
         if (file.length() > 1_000_000) return toast("File terlalu besar (maks 1 MB)")
         // Hanya UTF-8 yang valid, supaya file biner tidak rusak saat disimpan
         val value = runCatching {
             Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.readBytes())).toString()
         }.getOrNull()
         if (value == null || '\u0000' in value) return toast("Bukan file teks")
-        current = file
-        editor.setText(value)
-        savedText = editor.text.toString()
-        titleView.text = file.name
+        val content = Content(value)
+        val tab = Tab(file, content, content.toString())
+        tabs.add(tab)
+        show(tab)
         showDrawer(false)
     }
 
-    /** Menyimpan file terbuka bila berubah. false berarti gagal. */
-    private fun save(): Boolean {
-        val file = current ?: return true
-        val value = editor.text.toString()
-        if (value == savedText) return true
-        return runCatching { file.writeText(value) }
-            .onSuccess { savedText = value }
-            .onFailure { toast("Gagal menyimpan ${file.name}") }
+    /** Menampilkan tab; posisi kursor tab sebelumnya diingat. null berarti editor kosong. */
+    private fun show(tab: Tab?) {
+        if (tab != null && tab === active) return
+        active?.let {
+            it.content = editor.text
+            it.line = editor.cursor.leftLine
+            it.column = editor.cursor.leftColumn
+            it.dirty = it.content.toString() != it.saved
+        }
+        active = tab
+        editor.isEditable = tab != null
+        if (tab == null) {
+            editor.setText("")
+        } else {
+            editor.setText(tab.content)
+            editor.setSelection(tab.line, tab.column)
+        }
+        renderTabs()
+    }
+
+    private fun updateDirty() {
+        val tab = active ?: return
+        val dirty = editor.text.toString() != tab.saved
+        if (dirty != tab.dirty) {
+            tab.dirty = dirty
+            renderTabs()
+        }
+    }
+
+    private fun textOf(tab: Tab) = (if (tab === active) editor.text else tab.content).toString()
+
+    /** Menyimpan satu tab bila berubah. false berarti gagal. */
+    private fun save(tab: Tab): Boolean {
+        val value = textOf(tab)
+        if (value == tab.saved) return true
+        return runCatching { tab.file.writeText(value) }
+            .onSuccess {
+                tab.saved = value
+                tab.dirty = false
+                renderTabs()
+            }
+            .onFailure { toast("Gagal menyimpan ${tab.file.name}") }
             .isSuccess
     }
 
-    private fun checkCurrent() {
-        if (current?.exists() == false) {
-            current = null
-            editor.setText("")
-            titleView.text = "Limone Kode Editor"
+    /** Semua tab dicoba disimpan, walau salah satunya gagal. */
+    private fun saveAll(): Boolean = tabs.map { save(it) }.all { it }
+
+    private fun close(tab: Tab) {
+        if (textOf(tab) == tab.saved) return remove(tab)
+        AlertDialog.Builder(this).setTitle("Simpan perubahan ${tab.file.name}?")
+            .setPositiveButton("Simpan") { _, _ -> if (save(tab)) remove(tab) }
+            .setNegativeButton("Buang") { _, _ -> remove(tab) }
+            .setNeutralButton("Batal", null)
+            .show()
+    }
+
+    private fun remove(tab: Tab) {
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        tabs.removeAt(index)
+        if (tab === active) {
+            active = null
+            show(tabs.getOrNull(index) ?: tabs.lastOrNull())
+        }
+        renderTabs()
+    }
+
+    /** Menutup tab yang filenya sudah dihapus, dipindah, atau diganti nama. */
+    private fun closeMissing() {
+        tabs.filter { !it.file.exists() }.forEach { remove(it) }
+    }
+
+    private fun renderTabs() {
+        tabBar.removeAllViews()
+        if (tabs.isEmpty()) {
+            tabBar.addView(label("Limone Kode Editor", 16f), LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            return
+        }
+        tabs.forEach { tab ->
+            // Nama kembar dibedakan dengan nama foldernya
+            val twin = tabs.any { it !== tab && it.file.name == tab.file.name }
+            val name = if (twin) "${tab.file.parentFile?.name}/${tab.file.name}" else tab.file.name
+            val item = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                if (tab === active) setBackgroundColor(Color.parseColor("#0B0C0F"))
+                addView(label(name, 14f).apply {
+                    isSingleLine = true
+                    setPadding(dp(12), 0, dp(4), 0)
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                // Titik = belum disimpan; keduanya menutup tab bila diketuk
+                addView(label(if (tab.dirty) "\uEA71" else "\uEA76", 14f).apply {
+                    typeface = icons
+                    gravity = Gravity.CENTER
+                    setPadding(0, 0, 0, 0)
+                    contentDescription = "Tutup $name"
+                    setOnClickListener { close(tab) }
+                }, LinearLayout.LayoutParams(dp(32), MATCH_PARENT))
+                setOnClickListener { show(tab) }
+            }
+            tabBar.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            if (tab === active) item.post {
+                tabScroll.requestChildRectangleOnScreen(item, android.graphics.Rect(0, 0, item.width, item.height), false)
+            }
         }
     }
 
     override fun onPause() {
-        save()
+        // Keluar aplikasi tetap menyimpan, supaya tidak hilang bila proses dimatikan Android
+        saveAll()
         super.onPause()
     }
 
@@ -265,6 +397,7 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        editor.removeCallbacks(checkDirty)
         editor.release()
         super.onDestroy()
     }
