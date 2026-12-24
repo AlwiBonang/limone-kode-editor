@@ -57,3 +57,4 @@
 - T2 lanjutan (`Explorer.kt`; belum di-build, belum diuji): urutkan (nama/tipe/ukuran/terakhir diubah), tampil/sembunyikan file tersembunyi, tutup semua folder, cari nama file/folder (lewati `node_modules` dan `.git`, maks 200), Copy/Cut/Paste tanpa menimpa. Diperiksa tipe dengan kotlinc 2.2.20 + android.jar API 23 + stub sora-editor (API baru disesuaikan di salinan sementara); ini bukan pengganti build.
 - Pengguna melaporkan hasil T2 lanjutan (urutkan, cari, Copy/Cut/Paste): "udah berhasil semua".
 - Akses penyimpanan HP dan pemilih Workspace (home aplikasi atau folder di penyimpanan, diingat). Belum di-build, belum diuji.
+- Masukan pengguna: tidak mau memilih ulang folder tiap pindah dari home. Ditambahkan daftar 8 folder penyimpanan terakhir di pemilih Workspace. Belum di-build, belum diuji.

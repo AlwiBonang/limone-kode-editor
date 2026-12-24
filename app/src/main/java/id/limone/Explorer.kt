@@ -98,6 +98,7 @@ class Explorer(
 
     private fun use(dir: File) {
         root = dir
+        if (dir != home) remember(dir)
         expanded.clear()
         selected = null
         prefs.edit().putString("root", dir.path).apply()
@@ -105,11 +106,28 @@ class Explorer(
         refresh()
     }
 
+    /** Folder penyimpanan yang pernah dibuka, terbaru di depan. */
+    private fun recent() = prefs.getString("recent", "").orEmpty()
+        .split('\n').filter { it.isNotEmpty() }.map(::File)
+
+    private fun remember(dir: File) {
+        val list = (listOf(dir) + recent()).map { it.path }.distinct().take(8)
+        prefs.edit().putString("recent", list.joinToString("\n")).apply()
+    }
+
     private fun chooseWorkspace() {
-        val items = arrayOf("Home aplikasi", "Penyimpanan HP...")
+        val folders = recent()
+        val items = listOf("Home aplikasi") +
+            folders.map { it.path.removePrefix(Environment.getExternalStorageDirectory().path + "/") } +
+            "Pilih folder lain..."
         AlertDialog.Builder(activity).setTitle("Buka workspace")
-            .setItems(items) { _, i -> if (i == 0) use(home) else openStorage() }
-            .show()
+            .setItems(items.toTypedArray()) { _, i ->
+                if (i == 0) use(home)
+                else if (i > folders.size) openStorage()
+                else folders[i - 1].let {
+                    if (allowed() && it.listFiles() != null) use(it) else toast("Folder tidak bisa dibuka")
+                }
+            }.show()
     }
 
     /** Meminta izin bila belum ada; dipanggil lagi oleh activity setelah diizinkan. */
