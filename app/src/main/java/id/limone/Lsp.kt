@@ -23,7 +23,7 @@ import java.net.URI
 import kotlin.concurrent.thread
 
 /**
- * Language server TypeScript untuk JS, JSX, TS, dan TSX (T5a).
+ * Language server: TypeScript untuk JS, JSX, TS, TSX (T5a), serta HTML, CSS, JSON, dan Emmet (T5c).
  * Semua fungsi publik dipanggil dari UI thread.
  */
 class Lsp(
@@ -33,9 +33,17 @@ class Lsp(
     private val popup: CompletionPopup,
     private val log: (String) -> Unit
 ) {
-    /** Satu workspace = satu proses server. */
-    private class Session(val root: File, val project: LspProject, val server: TypeScriptServer) {
-        var ready = false
+    /** Satu workspace = satu proyek. Server dinyalakan per kelompok saat jenis filenya pertama dibuka. */
+    private class Session(val root: File, val project: LspProject) {
+        val starting = HashSet<String>()
+        val ready = HashSet<String>()
+        val defined = HashSet<String>()
+        var typescript: TypeScriptServer? = null
+    }
+
+    /** Paket npm; [files] harus ada semua supaya dianggap terpasang. */
+    private class Package(val label: String, val npm: List<String>, val files: List<File>) {
+        val installed get() = files.all { it.exists() }
     }
 
     /**
@@ -52,6 +60,14 @@ class Lsp(
 
         override fun getInitializationOptions(uri: URI?): Any =
             mapOf("tsserver" to mapOf("path" to tsserver))
+    }
+
+    private class WebServer(ext: String, name: String, provider: ServerConnectProvider) :
+        CustomLanguageServerDefinition(ext, provider, name) {
+        override fun getInitializationOptions(uri: URI?): Any = mapOf(
+            "provideFormatter" to true,
+            "embeddedLanguages" to mapOf("css" to true, "javascript" to true)
+        )
     }
 
     private class NodeProcess(
@@ -82,7 +98,7 @@ class Lsp(
     private var document: LspEditor? = null
     private var wanted: File? = null
     private var installing = false
-    private var declined = false
+    private val declined = HashSet<String>()
     private var hinted = false
     private val completions = CompletionCache()
 
@@ -105,13 +121,44 @@ class Lsp(
     private val modules = File(bootstrap.prefix, "lib/node_modules")
     private val serverScript = File(modules, "typescript-language-server/lib/cli.mjs")
     private val tsserver = File(modules, "typescript/lib/tsserver.js")
-    private val errorLog = File(activity.cacheDir, "lsp-typescript.log")
+    private val webServers = File(modules, "vscode-langservers-extracted/bin")
+    private val emmetScript = File(modules, "@olrtg/emmet-language-server/dist/index.js")
+
+    // TypeScript 7 tidak lagi menyertakan tsserver.js, jadi dikunci di versi 5
+    private val typescript = Package(
+        "TypeScript", listOf("typescript@5", "typescript-language-server"), listOf(serverScript, tsserver)
+    )
+    private val web = Package(
+        "HTML/CSS/JSON", listOf("vscode-langservers-extracted@4.10.0"),
+        listOf("html", "css", "json").map { File(webServers, "vscode-$it-language-server") }
+    )
+    private val emmet = Package("Emmet", listOf("@olrtg/emmet-language-server@2.8.1"), listOf(emmetScript))
+
+    private fun errorLog(name: String) = File(activity.cacheDir, "lsp-$name.log")
+
+    /** Kelompok server: keempat jenis file TypeScript berbagi satu, jenis lain per ekstensi. */
+    private fun group(file: File) = when (val ext = file.extension.lowercase()) {
+        "ts", "mts", "cts", "tsx", "js", "mjs", "cjs", "jsx" -> "ts"
+        else -> ext
+    }
+
+    private fun packages(file: File) = when (group(file)) {
+        "ts" -> listOf(typescript)
+        "json", "jsonc" -> listOf(web)
+        else -> listOf(web, emmet)
+    }
 
     private fun languageId(file: File) = when (file.extension.lowercase()) {
         "ts", "mts", "cts" -> "typescript"
         "tsx" -> "typescriptreact"
         "js", "mjs", "cjs" -> "javascript"
         "jsx" -> "javascriptreact"
+        "html", "htm" -> "html"
+        "css" -> "css"
+        "scss" -> "scss"
+        "less" -> "less"
+        "json" -> "json"
+        "jsonc" -> "jsonc"
         else -> null
     }
 
@@ -124,15 +171,16 @@ class Lsp(
             hinted = true
             return
         }
-        if (!serverScript.exists() || !tsserver.exists()) return offerInstall(file, workspace)
+        val missing = packages(file).filterNot { it.installed }
+        if (missing.isNotEmpty()) return offerInstall(missing, file, workspace)
         val root = if (file.path.startsWith(workspace.path + "/")) workspace else file.parentFile ?: workspace
-        val current = session
-        if (current != null && current.root == root) {
-            if (current.ready) open(current, file)
-            return
+        var current = session
+        if (current == null || current.root != root) {
+            stop()
+            wanted = file
+            current = createSession(root)
         }
-        stop()
-        start(root)
+        if (group(file) in current.ready) open(current, file) else prepare(current, file)
     }
 
     /** Dipanggil sebelum isi editor diganti, supaya perubahan itu tidak terkirim ke file lama. */
@@ -145,37 +193,77 @@ class Lsp(
         runCatching { old.dispose() }.onFailure { Log.w(TAG, "Gagal menutup dokumen", it) }
     }
 
-    private fun start(root: File) {
+    private fun createSession(root: File): Session {
         Timeout[Timeouts.INIT] = 45_000
         Timeout[Timeouts.COMPLETION] = 8_000
-        val environment = bootstrap.processEnvironment()
-        val command = listOf(node.path, serverScript.path, "--stdio")
-        val server = TypeScriptServer(
-            CustomLanguageServerDefinition.ServerConnectProvider { NodeProcess(command, environment, root, errorLog) },
-            tsserver.path
-        )
         val project = LspProject(root.path)
-        project.addServerDefinition(server)
         completions.install(project)
-        val next = Session(root, project, server)
-        session = next
-        toast("Menyalakan TypeScript...")
+        return Session(root, project).also { session = it }
+    }
+
+    private fun connector(script: File, root: File, name: String): CustomLanguageServerDefinition.ServerConnectProvider {
+        val environment = bootstrap.processEnvironment()
+        val command = listOf(node.path, script.path, "--stdio")
+        return CustomLanguageServerDefinition.ServerConnectProvider {
+            NodeProcess(command, environment, root, errorLog(name))
+        }
+    }
+
+    /** Mendaftarkan server untuk satu kelompok; nama unik supaya satu ekstensi bisa punya dua server. */
+    private fun define(current: Session, file: File) {
+        val group = group(file)
+        if (!current.defined.add(group)) return
+        val root = current.root
+        if (group == "ts") {
+            val server = TypeScriptServer(connector(serverScript, root, "typescript"), tsserver.path)
+            current.typescript = server
+            current.project.addServerDefinition(server)
+            return
+        }
+        val kind = when (group) {
+            "html", "htm" -> "html"
+            "json", "jsonc" -> "json"
+            else -> "css"
+        }
+        val script = File(webServers, "vscode-$kind-language-server")
+        current.project.addServerDefinition(WebServer(group, "$kind-$group", connector(script, root, kind)))
+        if (kind != "json") {
+            current.project.addServerDefinition(WebServer(group, "emmet-$group", connector(emmetScript, root, "emmet")))
+        }
+    }
+
+    private fun prepare(current: Session, file: File) {
+        val group = group(file)
+        val id = languageId(file) ?: return
+        if (!current.starting.add(group)) return
+        define(current, file)
+        current.typescript?.takeIf { group == "ts" }?.current = "typescript"
+        val label = packages(file).first().label
+        toast("Menyalakan $label...")
         thread {
             // Dokumen penjaga (tidak dibuat di disk) menahan server tetap hidup saat semua tab ditutup
             val ok = runCatching {
-                project.createEditor(File(root, ".limone-penjaga.ts").path, "typescript").connectBlocking(false)
+                current.project.createEditor(
+                    File(current.root, ".limone-penjaga.$group").path, if (group == "ts") "typescript" else id
+                ).connectBlocking(false)
             }.getOrDefault(false)
             activity.runOnUiThread {
-                if (session !== next) return@runOnUiThread
+                if (session !== current) return@runOnUiThread
+                current.starting.remove(group)
                 if (!ok) {
-                    stop()
-                    val detail = runCatching { errorLog.readText().takeLast(1500) }.getOrDefault("")
-                    log("TypeScript gagal menyala.\n$detail")
+                    val name = when (group) {
+                        "ts" -> "typescript"
+                        "html", "htm" -> "html"
+                        "json", "jsonc" -> "json"
+                        else -> "css"
+                    }
+                    val detail = runCatching { errorLog(name).readText().takeLast(1500) }.getOrDefault("")
+                    log("$label gagal menyala.\n$detail")
                     return@runOnUiThread
                 }
-                next.ready = true
-                toast("TypeScript siap")
-                wanted?.let { open(next, it) }
+                current.ready.add(group)
+                toast("$label siap")
+                wanted?.takeIf { this.group(it) == group }?.let { open(current, it) }
             }
         }
     }
@@ -183,7 +271,7 @@ class Lsp(
     private fun open(current: Session, file: File) {
         val id = languageId(file) ?: return
         if (document != null) return
-        current.server.current = id
+        current.typescript?.takeIf { group(file) == "ts" }?.current = id
         val next = current.project.createEditor(file.path, id)
         document = next
         next.wrapperLanguage = Syntax.language(file)
@@ -220,39 +308,40 @@ class Lsp(
         }
     }
 
-    private fun offerInstall(file: File, workspace: File) {
-        if (installing || declined) return
+    private fun offerInstall(missing: List<Package>, file: File, workspace: File) {
+        val names = missing.map { it.label }
+        if (installing || declined.containsAll(names)) return
         installing = true
         AlertDialog.Builder(activity)
-            .setTitle("Pasang IntelliSense TypeScript?")
-            .setMessage("npm akan mengunduh typescript@5 dan typescript-language-server. Perlu internet.")
-            .setPositiveButton("Pasang") { _, _ -> install(file, workspace) }
-            .setNegativeButton("Nanti") { _, _ -> installing = false; declined = true }
+            .setTitle("Pasang IntelliSense ${names.joinToString(" dan ")}?")
+            .setMessage("npm akan mengunduh ${missing.flatMap { it.npm }.joinToString(", ")}. Perlu internet.")
+            .setPositiveButton("Pasang") { _, _ -> install(missing, file, workspace) }
+            .setNegativeButton("Nanti") { _, _ -> installing = false; declined.addAll(names) }
             .setOnCancelListener { installing = false }
             .show()
     }
 
-    private fun install(file: File, workspace: File) {
-        log("Memasang language server TypeScript...")
+    private fun install(missing: List<Package>, file: File, workspace: File) {
+        val label = missing.joinToString(" dan ") { it.label }
+        log("Memasang language server $label...")
         thread {
             val result = runCatching {
                 bootstrap.home.mkdirs()
                 File(bootstrap.prefix, "tmp").mkdirs()
-                // TypeScript 7 tidak lagi menyertakan tsserver.js, jadi dikunci di versi 5
                 val process = ProcessBuilder(
-                    node.path, File(modules, "npm/bin/npm-cli.js").path,
-                    "install", "-g", "typescript@5", "typescript-language-server"
+                    listOf(node.path, File(modules, "npm/bin/npm-cli.js").path, "install", "-g") +
+                        missing.flatMap { it.npm }
                 ).redirectErrorStream(true).apply { environment().putAll(bootstrap.processEnvironment()) }.start()
                 process.inputStream.bufferedReader().forEachLine(log)
                 process.waitFor()
             }
             activity.runOnUiThread {
                 installing = false
-                if (result.getOrNull() == 0 && serverScript.exists() && tsserver.exists()) {
+                if (result.getOrNull() == 0 && missing.all { it.installed }) {
                     log("Selesai. Tekan tombol kembali untuk menutup catatan ini.")
                     if (wanted == file) attach(file, workspace)
                 } else {
-                    declined = true
+                    declined.addAll(missing.map { it.label })
                     log("GAGAL memasang: ${result.exceptionOrNull() ?: "kode keluar ${result.getOrNull()}"}")
                 }
             }

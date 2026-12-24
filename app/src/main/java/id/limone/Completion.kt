@@ -111,12 +111,14 @@ class CompletionCache : AsyncEventListener() {
         var start = position.column
         while (start > 0 && isWord(source[start - 1])) start--
         val length = position.column - start
+        val uri = editor.uri.path
         // Seperti VS Code: tanpa huruf, saran hanya muncul setelah karakter pemicu
         val before = if (start > 0) source[start - 1] else ' '
-        if (length == 0 && before !in TRIGGERS) return
+        // Di CSS, ':' juga pemicu supaya nilai properti langsung muncul
+        val css = uri.substringAfterLast('.').lowercase() in STYLES
+        if (length == 0 && before !in TRIGGERS && !(css && before == ':')) return
         if (length > 0 && source[start].isDigit()) return
 
-        val uri = editor.uri.path
         val head = source.substring(0, start)
         val current = synchronized(this) {
             entry?.takeIf { it.uri == uri && it.line == position.line && it.head == head && it.usable() }
@@ -175,6 +177,7 @@ class CompletionCache : AsyncEventListener() {
     private fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '$'
 
     private companion object {
+        val STYLES = setOf("css", "scss", "less")
         const val TRIGGERS = ".\"'`/@<#"
     }
 }
