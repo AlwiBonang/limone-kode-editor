@@ -100,6 +100,7 @@ class Lsp(
     private var installing = false
     private val declined = HashSet<String>()
     private var hinted = false
+    private val tsxAsked = HashSet<String>()
     private val completions = CompletionCache()
 
     init {
@@ -187,6 +188,68 @@ class Lsp(
             current = createSession(root)
         }
         if (group(file) in current.ready) open(current, file) else prepare(current, file)
+        if (file.extension.lowercase() == "tsx") offerTsx(file, workspace)
+    }
+
+    /** Ditawarkan sekali per folder proyek selama aplikasi berjalan. */
+    private fun offerTsx(file: File, workspace: File) {
+        if (installing) return
+        val plan = TsxSetup.inspect(file, workspace)
+        if (!tsxAsked.add(plan.folder.path)) return
+        if (!plan.needsTypes && !plan.needsConfig) {
+            if (plan.configLacksJsx) toast("Tambahkan \"jsx\": \"react-jsx\" di tsconfig.json supaya tag TSX disarankan")
+            return
+        }
+        val steps = listOfNotNull(
+            "memasang @types/react dan @types/react-dom (perlu internet; dependensi lain di package.json ikut dipasang)"
+                .takeIf { plan.needsTypes },
+            "membuat tsconfig.json".takeIf { plan.needsConfig }
+        )
+        installing = true
+        AlertDialog.Builder(activity)
+            .setTitle("Siapkan saran TSX?")
+            .setMessage("Di folder ${plan.folder.name}, Limone akan ${steps.joinToString(" dan ")}.")
+            .setPositiveButton("Siapkan") { _, _ -> setUpTsx(plan, file, workspace) }
+            .setNegativeButton("Nanti") { _, _ -> installing = false }
+            .setOnCancelListener { installing = false }
+            .show()
+    }
+
+    private fun setUpTsx(plan: TsxSetup.Plan, file: File, workspace: File) {
+        log("Menyiapkan saran TSX di ${plan.folder.path}...")
+        thread {
+            val result = runCatching {
+                if (plan.needsConfig) TsxSetup.writeConfig(plan.folder)
+                // --no-bin-links: penyimpanan HP tidak mendukung symlink
+                if (!plan.needsTypes) 0 else npm(
+                    plan.folder,
+                    listOf("install", "-D", "--no-bin-links", "--prefix", plan.folder.path, "@types/react", "@types/react-dom")
+                )
+            }
+            activity.runOnUiThread {
+                installing = false
+                if (result.getOrNull() == 0) {
+                    log("Selesai. Tekan tombol kembali untuk menutup catatan ini.")
+                    // Server dimulai ulang supaya tsconfig dan tipe baru terbaca
+                    val open = wanted ?: return@runOnUiThread
+                    stop()
+                    attach(open, workspace)
+                } else {
+                    log("GAGAL menyiapkan TSX: ${result.exceptionOrNull() ?: "kode keluar ${result.getOrNull()}"}")
+                }
+            }
+        }
+    }
+
+    /** Menjalankan npm di [directory]; keluarannya masuk ke catatan. */
+    private fun npm(directory: File, arguments: List<String>): Int {
+        bootstrap.home.mkdirs()
+        File(bootstrap.prefix, "tmp").mkdirs()
+        val process = ProcessBuilder(listOf(node.path, File(modules, "npm/bin/npm-cli.js").path) + arguments)
+            .directory(directory).redirectErrorStream(true)
+            .apply { environment().putAll(bootstrap.processEnvironment()) }.start()
+        process.inputStream.bufferedReader().forEachLine(log)
+        return process.waitFor()
     }
 
     /** Menutup semua popup: dipakai saat tampilan lain menutupi editor. */
@@ -349,13 +412,7 @@ class Lsp(
         thread {
             val result = runCatching {
                 bootstrap.home.mkdirs()
-                File(bootstrap.prefix, "tmp").mkdirs()
-                val process = ProcessBuilder(
-                    listOf(node.path, File(modules, "npm/bin/npm-cli.js").path, "install", "-g") +
-                        missing.flatMap { it.npm }
-                ).redirectErrorStream(true).apply { environment().putAll(bootstrap.processEnvironment()) }.start()
-                process.inputStream.bufferedReader().forEachLine(log)
-                process.waitFor()
+                npm(bootstrap.home, listOf("install", "-g") + missing.flatMap { it.npm })
             }
             activity.runOnUiThread {
                 installing = false
