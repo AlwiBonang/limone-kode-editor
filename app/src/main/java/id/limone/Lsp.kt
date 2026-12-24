@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.util.Log
 import android.widget.Toast
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.lsp.client.connection.StreamConnectionProvider
 import io.github.rosemoe.sora.lsp.client.languageserver.serverdefinition.CustomLanguageServerDefinition
 import io.github.rosemoe.sora.lsp.editor.LspEditor
@@ -86,6 +87,12 @@ class Lsp(
 
     init {
         editor.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> completions.onEdit(event) }
+        // Popup info hanya untuk ketukan atau tekan lama, bukan saat mengetik
+        editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
+            document?.hoverWindow?.setEnabled(
+                event.cause == SelectionChangeEvent.CAUSE_TAP || event.cause == SelectionChangeEvent.CAUSE_LONG_PRESS
+            )
+        }
     }
 
     private val node = File(bootstrap.prefix, "bin/node")
@@ -177,6 +184,9 @@ class Lsp(
         // Di sora 0.24.7 garis error hanya digambar bila inlay hint aktif
         next.isEnableInlayHint = true
         next.editor = editor
+        next.hoverWindow?.layout = SmallHoverLayout()
+        next.hoverWindow?.setEnabled(false)
+        next.signatureHelpWindow?.layout = SmallSignatureLayout()
         // Harus setelah editor dipasang: baru saat itu LspLanguage menjadi bahasa editor
         (editor.editorLanguage as? LspLanguage)?.completionItemProvider =
             CompletionItemProvider { item, events, _ -> LimoneItem(item, events, completions.prefixFor(item)) }
