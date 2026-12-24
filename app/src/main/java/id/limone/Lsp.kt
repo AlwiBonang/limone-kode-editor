@@ -183,6 +183,13 @@ class Lsp(
         if (group(file) in current.ready) open(current, file) else prepare(current, file)
     }
 
+    /** Menutup semua popup: dipakai saat tampilan lain menutupi editor. */
+    fun hidePopups() {
+        popup.hide()
+        document?.signatureHelpWindow?.dismiss()
+        document?.hoverWindow?.dismiss()
+    }
+
     /** Dipanggil sebelum isi editor diganti, supaya perubahan itu tidak terkirim ke file lama. */
     fun detach() {
         wanted = null

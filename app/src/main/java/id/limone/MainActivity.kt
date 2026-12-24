@@ -328,6 +328,16 @@ class MainActivity : Activity() {
     private fun showDrawer(show: Boolean) {
         if (show) explorer.refresh()
         drawer.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            // Popup saran melayang di atas semua tampilan, jadi ditutup; ketikan juga tidak boleh ke editor
+            lsp.hidePopups()
+            drawer.isFocusableInTouchMode = true
+            drawer.requestFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .hideSoftInputFromWindow(drawer.windowToken, 0)
+        } else {
+            editor.requestFocus()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -531,6 +541,7 @@ class MainActivity : Activity() {
 
     /** Membuka terminal; bootstrap dipasang dulu bila belum ada. */
     private fun openTerminal() {
+        lsp.hidePopups()
         val bootstrap = terminalBootstrap
         if (bootstrap.installed) {
             logScroll.visibility = View.GONE

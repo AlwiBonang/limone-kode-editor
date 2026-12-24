@@ -99,6 +99,11 @@ class CompletionPopup(
         hide()
     }
 
+    /** Hasil dari server yang datang setelah editor ditinggalkan tidak boleh memunculkan popup. */
+    override fun show() {
+        if (code.hasFocus()) super.show()
+    }
+
     override fun hide() {
         docsOpen = false
         super.hide()
