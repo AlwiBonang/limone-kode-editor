@@ -142,8 +142,10 @@ class Lsp(
         else -> ext
     }
 
+    private fun isJsx(file: File) = file.extension.lowercase().let { it == "jsx" || it == "tsx" }
+
     private fun packages(file: File) = when (group(file)) {
-        "ts" -> listOf(typescript)
+        "ts" -> if (isJsx(file)) listOf(typescript, emmet) else listOf(typescript)
         "json", "jsonc" -> listOf(web)
         else -> listOf(web, emmet)
     }
@@ -172,7 +174,11 @@ class Lsp(
             return
         }
         val missing = packages(file).filterNot { it.installed }
-        if (missing.isNotEmpty()) return offerInstall(missing, file, workspace)
+        if (missing.isNotEmpty()) {
+            offerInstall(missing, file, workspace)
+            // Server utama sudah ada: tetap jalan tanpa Emmet sambil menunggu jawaban
+            if (!packages(file).first().installed) return
+        }
         val root = if (file.path.startsWith(workspace.path + "/")) workspace else file.parentFile ?: workspace
         var current = session
         if (current == null || current.root != root) {
@@ -234,9 +240,17 @@ class Lsp(
         }
         val script = File(webServers, "vscode-$kind-language-server")
         current.project.addServerDefinition(WebServer(group, "$kind-$group", connector(script, root, kind)))
-        if (kind != "json") {
+        if (kind != "json" && emmet.installed) {
             current.project.addServerDefinition(WebServer(group, "emmet-$group", connector(emmetScript, root, "emmet")))
         }
+    }
+
+    /** Emmet untuk JSX dan TSX, di samping TypeScript; didaftarkan per ekstensi. */
+    private fun defineEmmet(current: Session, file: File) {
+        if (!isJsx(file) || !emmet.installed) return
+        val ext = file.extension
+        if (!current.defined.add("emmet-$ext")) return
+        current.project.addServerDefinition(WebServer(ext, "emmet-$ext", connector(emmetScript, current.root, "emmet")))
     }
 
     private fun prepare(current: Session, file: File) {
@@ -279,6 +293,7 @@ class Lsp(
         val id = languageId(file) ?: return
         if (document != null) return
         current.typescript?.takeIf { group(file) == "ts" }?.current = id
+        defineEmmet(current, file)
         val next = current.project.createEditor(file.path, id)
         document = next
         next.wrapperLanguage = Syntax.language(file)
@@ -289,7 +304,7 @@ class Lsp(
         // Harus setelah editor dipasang: baru saat itu LspLanguage menjadi bahasa editor
         (editor.editorLanguage as? LspLanguage)?.completionItemProvider =
             CompletionItemProvider { item, events, _ -> LimoneItem(item, events, completions.prefixFor(item)) }
-        popup.resolver = { next.requestManager.resolveCompletionItem(it) }
+        popup.resolver = { (completions.ownerOf(it) ?: next.requestManager).resolveCompletionItem(it) }
         thread {
             val ok = runCatching { next.connectBlocking(false) }.getOrDefault(false)
             activity.runOnUiThread {
@@ -346,7 +361,11 @@ class Lsp(
                 installing = false
                 if (result.getOrNull() == 0 && missing.all { it.installed }) {
                     log("Selesai. Tekan tombol kembali untuk menutup catatan ini.")
-                    if (wanted == file) attach(file, workspace)
+                    if (wanted == file) {
+                        // Server dimulai ulang supaya paket yang baru terpasang ikut didaftarkan
+                        stop()
+                        attach(file, workspace)
+                    }
                 } else {
                     declined.addAll(missing.map { it.label })
                     log("GAGAL memasang: ${result.exceptionOrNull() ?: "kode keluar ${result.getOrNull()}"}")

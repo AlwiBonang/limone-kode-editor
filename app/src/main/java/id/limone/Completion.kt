@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.completion.CompletionItem
 import io.github.rosemoe.sora.lang.completion.CompletionItemKind
+import io.github.rosemoe.sora.lsp.client.languageserver.requestmanager.RequestManager
 import io.github.rosemoe.sora.lsp.editor.LspEditor
 import io.github.rosemoe.sora.lsp.editor.LspEventManager
 import io.github.rosemoe.sora.lsp.editor.LspProject
@@ -23,6 +24,8 @@ import org.eclipse.lsp4j.CompletionContext
 import org.eclipse.lsp4j.CompletionItemTag
 import org.eclipse.lsp4j.CompletionTriggerKind
 import org.eclipse.lsp4j.Position
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import org.eclipse.lsp4j.CompletionItem as LspItem
@@ -36,12 +39,9 @@ class CompletionCache : AsyncEventListener() {
 
     private class Reply(val items: List<LspItem>, val incomplete: Boolean)
 
-    private class Entry(
-        val uri: String,
-        val line: Int,
-        val start: Int,
-        /** Teks baris di depan kata; berubah berarti konteksnya lain. */
-        val head: String,
+    /** Jawaban satu server. Disimpan per server: Emmet harus ditanya tiap huruf, TypeScript tidak. */
+    private class Slot(
+        val server: RequestManager,
         /** Kolom yang dipakai textEdit saat ini. */
         var column: Int,
         val reply: CompletableFuture<Reply>
@@ -56,6 +56,21 @@ class CompletionCache : AsyncEventListener() {
             return !value.incomplete && value.items.isNotEmpty()
         }
     }
+
+    private class Entry(
+        val uri: String,
+        val line: Int,
+        val start: Int,
+        /** Teks baris di depan kata; berubah berarti konteksnya lain. */
+        val head: String
+    ) {
+        val slots = ArrayList<Slot>()
+    }
+
+    /** Server asal tiap item, supaya resolve (auto import) dikirim ke server yang benar. */
+    private val owners = Collections.synchronizedMap(IdentityHashMap<LspItem, RequestManager>())
+
+    fun ownerOf(item: LspItem): RequestManager? = owners[item]
 
     @Volatile
     private var entry: Entry? = null
@@ -78,6 +93,7 @@ class CompletionCache : AsyncEventListener() {
 
     fun clear() {
         entry = null
+        owners.clear()
     }
 
     /** Perubahan di luar kata yang sedang diketik membuat hasil lama tidak berlaku. */
@@ -120,26 +136,48 @@ class CompletionCache : AsyncEventListener() {
         if (length > 0 && source[start].isDigit()) return
 
         val head = source.substring(0, start)
-        val current = synchronized(this) {
-            entry?.takeIf { it.uri == uri && it.line == position.line && it.head == head && it.usable() }
-                ?: Entry(uri, position.line, start, head, position.column, request(editor, position, length, before))
-                    .also { entry = it }
+        val servers = editor.requestManagers
+        val used = synchronized(this) {
+            val current = entry?.takeIf { it.uri == uri && it.line == position.line && it.head == head }
+                ?: Entry(uri, position.line, start, head).also { entry = it }
+            servers.map { server ->
+                current.slots.firstOrNull { it.server === server && it.usable() }
+                    ?: Slot(server, position.column, request(editor, server, position, length, before)).also { slot ->
+                        current.slots.removeAll { it.server === server }
+                        current.slots.add(slot)
+                    }
+            }
         }
-        // Salinan future: pembatalan satu ketikan tidak membatalkan permintaan yang dipakai bersama
-        val reply = current.reply.thenApply { it }.await()
 
-        synchronized(current) {
-            val shift = position.column - current.column
-            if (shift != 0) reply.items.forEach { moveEnd(it, position.line, shift) }
-            current.column = position.column
-            line = position.line
-            column = position.column
-            wordLength = length
+        val items = ArrayList<LspItem>()
+        for (slot in used) {
+            val reply = try {
+                // Salinan future: pembatalan satu ketikan tidak membatalkan permintaan yang dipakai bersama
+                slot.reply.thenApply { it }.await()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Satu server gagal tidak menghilangkan saran server lain
+                Log.w("Completion", "Permintaan completion gagal", error)
+                continue
+            }
+            synchronized(slot) {
+                val shift = position.column - slot.column
+                if (shift != 0) reply.items.forEach { moveEnd(it, position.line, shift) }
+                slot.column = position.column
+            }
+            reply.items.forEach { owners[it] = slot.server }
+            items.addAll(reply.items)
         }
-        context.put("completion-items", reply.items)
+        line = position.line
+        column = position.column
+        wordLength = length
+        context.put("completion-items", items)
     }
 
-    private fun request(editor: LspEditor, position: CharPosition, length: Int, before: Char): CompletableFuture<Reply> {
+    private fun request(
+        editor: LspEditor, server: RequestManager, position: CharPosition, length: Int, before: Char
+    ): CompletableFuture<Reply> {
         val triggered = length == 0
         val params = editor.uri.createCompletionParams(Position(position.line, position.column), CompletionContext())
         params.context = if (triggered) {
@@ -147,7 +185,7 @@ class CompletionCache : AsyncEventListener() {
         } else {
             CompletionContext(CompletionTriggerKind.Invoked)
         }
-        val future = editor.requestManager.completion(params)
+        val future = server.completion(params)
             ?: return CompletableFuture.completedFuture(Reply(emptyList(), true))
         return future.thenApply { result ->
             when {
