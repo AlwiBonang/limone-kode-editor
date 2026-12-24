@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -29,6 +30,9 @@ import java.nio.file.CopyOption
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /** Pohon file. beforeChange menyimpan editor, afterChange menyesuaikan file yang terbuka. */
@@ -52,6 +56,8 @@ class Explorer(
     private var cut = false
     private var order = 0
     private var showHidden = true
+    private var showInfo = prefs.getBoolean("info", false)
+    private var compact = prefs.getBoolean("compact", true)
     private var query = ""
     private var searchId = 0
     private val tree = LinearLayout(activity).apply { orientation = VERTICAL }
@@ -356,9 +362,19 @@ class Explorer(
     private fun addChildren(dir: File, depth: Int) {
         val files = dir.listFiles() ?: return toast("Tidak bisa membaca ${dir.name}")
         sort(files.filter { showHidden || !it.name.startsWith(".") }).forEach { file ->
-            val isOpen = file.path in expanded
-            tree.addView(row(file, depth, isOpen), LayoutParams(MATCH_PARENT, dp(36)))
-            if (file.isDirectory && isOpen) addChildren(file, depth + 1)
+            // Compact Folders: folder yang isinya hanya satu folder digabung jadi satu baris
+            val chain = mutableListOf(file)
+            while (compact && chain.last().isDirectory && !isLink(chain.last())) {
+                val only = chain.last().listFiles()?.filter { showHidden || !it.name.startsWith(".") }?.singleOrNull()
+                if (only == null || !only.isDirectory || isLink(only)) break
+                chain.add(only)
+            }
+            val last = chain.last()
+            val isOpen = last.path in expanded
+            // Induk ikut ditandai terbuka, supaya tetap terbuka bila gabungannya pecah
+            if (isOpen) chain.forEach { expanded.add(it.path) }
+            tree.addView(row(last, depth, isOpen, chain.joinToString("/") { it.name }), LayoutParams(MATCH_PARENT, dp(36)))
+            if (last.isDirectory && isOpen) addChildren(last, depth + 1)
         }
     }
 
@@ -411,20 +427,25 @@ class Explorer(
             "Urutkan: Nama", "Urutkan: Tipe", "Urutkan: Ukuran", "Urutkan: Terakhir diubah",
             if (showHidden) "Sembunyikan file tersembunyi" else "Tampilkan file tersembunyi",
             "Tutup semua folder",
-            "Paste di folder utama"
+            "Paste di folder utama",
+            if (showInfo) "Sembunyikan ukuran dan tanggal" else "Tampilkan ukuran dan tanggal",
+            if (compact) "Matikan Compact Folders" else "Nyalakan Compact Folders"
         ).also { it[order] = "\u2713 " + it[order] }
         AlertDialog.Builder(activity).setItems(items) { _, i ->
             when (i) {
                 in 0..3 -> order = i
                 4 -> showHidden = !showHidden
                 5 -> expanded.clear()
-                else -> paste(root)
+                6 -> paste(root)
+                7 -> showInfo = !showInfo
+                else -> compact = !compact
             }
+            prefs.edit().putBoolean("info", showInfo).putBoolean("compact", compact).apply()
             refresh()
         }.show()
     }
 
-    private fun row(file: File, depth: Int, isOpen: Boolean) = LinearLayout(activity).apply {
+    private fun row(file: File, depth: Int, isOpen: Boolean, name: String) = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
         if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
@@ -433,9 +454,15 @@ class Explorer(
         if (file.isDirectory) {
             addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
         } else {
-            addView(icon("\uEA7B"), LayoutParams(dp(20), MATCH_PARENT))
+            addView(icon(fileGlyph(file)), LayoutParams(dp(20), MATCH_PARENT))
         }
-        addView(text(file.name, 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        addView(text(name, 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        if (showInfo) {
+            addView(text(info(file), 11f).apply {
+                isSingleLine = true
+                setTextColor(Color.parseColor("#8A8F9C"))
+            }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        }
         // Titik: file belum disimpan, atau folder yang berisi file seperti itu
         if (file.path in changed || changed.any { it.startsWith(file.path + File.separator) }) {
             addView(icon("\uEA71").apply { textSize = 10f }, LayoutParams(dp(20), MATCH_PARENT))
@@ -450,6 +477,22 @@ class Explorer(
             refresh()
         }
         setOnLongClickListener { menu(file); true }
+    }
+
+    private fun fileGlyph(file: File) = when (file.extension.lowercase()) {
+        "kt", "kts", "java", "js", "mjs", "ts", "tsx", "jsx", "php", "py", "c", "cpp", "h", "rs", "go",
+        "sh", "html", "xml", "css", "scss" -> "\uEAE9"
+        "json" -> "\uEB0F"
+        "md" -> "\uEB1D"
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "mp3", "mp4" -> "\uEAEA"
+        "zip", "tar", "gz", "xz", "7z", "rar", "jar", "apk" -> "\uEAEF"
+        "so", "bin", "dex", "class", "ttf", "otf" -> "\uEAE8"
+        else -> "\uEA7B"
+    }
+
+    private fun info(file: File): String {
+        val date = SimpleDateFormat("dd/MM/yy HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
+        return if (file.isDirectory) date else Formatter.formatShortFileSize(activity, file.length()) + "  \u00B7  " + date
     }
 
     private fun menu(file: File) {

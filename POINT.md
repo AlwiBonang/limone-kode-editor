@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Sisa T2, usulan urutan (belum dikerjakan): Ctrl+P dan Favorit sudah ditulis (belum di-build, belum diuji); lalu ikon/ukuran/tanggal, Compact Folders, mode List/Grid/Compact/Tree; lalu Outline, sisa menu, geser dari activity bar untuk menutup drawer.
+1. Sisa T2, usulan urutan (belum dikerjakan): ikon/ukuran/tanggal dan Compact Folders sudah ditulis (belum di-build, belum diuji); lalu mode List/Grid/Compact/Tree; lalu Outline, sisa menu, geser dari activity bar untuk menutup drawer.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 3. Sisa T3: grammar semua bahasa.
 
@@ -67,3 +67,5 @@
 - T2 navigasi (belum di-build, belum diuji): Recent Files (maks 6), breadcrumb (ketuk untuk menampilkan file di Explorer), titik penanda belum disimpan di Explorer.
 - Pengguna melaporkan uji T2 navigasi (Recent Files, breadcrumb, titik belum disimpan di Explorer) berhasil.
 - Menambah buka cepat (tombol kaca pembesar di top bar dan Ctrl+P) serta Favorit (tekan lama file/folder). Belum di-build, belum diperiksa tipe (tidak ada kotlinc), belum diuji.
+- Pengguna melaporkan buka cepat dan Favorit berhasil di HP.
+- Menambah ikon per jenis file, tampil/sembunyi ukuran dan tanggal, Compact Folders. Belum di-build, belum diuji.
