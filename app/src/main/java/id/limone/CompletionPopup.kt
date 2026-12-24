@@ -39,6 +39,8 @@ class CompletionPopup(
     private val resolved = IdentityHashMap<LspItem, LspItem>()
     private var listHeight = 0
     private var panelHeight = 0
+    /** Ruang dari bawah baris kursor sampai bawah editor. */
+    private var space = 0
     private var shown: LimoneItem? = null
 
     private lateinit var panel: LinearLayout
@@ -70,7 +72,7 @@ class CompletionPopup(
         val rowHeight = code.rowHeight
         var top = code.layout.getCharLayoutOffset(cursor.rightLine, cursor.rightColumn)[0] - code.offsetY + rowHeight / 2f
         var rest = code.height - top
-        val wanted = dp * (ROW * 3 + PANEL_HEIGHT)
+        val wanted = dp * (ROW * 4 + PANEL_MAX)
         if (rest < wanted && scrollEditor) {
             var offset = 0
             // Gulung editor ke atas, tapi baris kursor tetap terlihat
@@ -82,10 +84,12 @@ class CompletionPopup(
             code.scroller.startScroll(code.offsetX, code.offsetY, 0, offset, 0)
         }
         val margin = dp * 8
-        val width = minOf(code.width - margin * 2, dp * 420).toInt()
-        val left = minOf(code.updateCursorAnchor(), code.width - width - margin).coerceAtLeast(margin)
-        val row = (dp * ROW).toInt()
-        maxHeight = minOf(row * 5, (rest - dp * PANEL_HEIGHT).toInt()).coerceAtLeast(row * 2)
+        val width = minOf(code.width - margin * 2, dp * MAX_WIDTH).toInt()
+        val left = minOf(code.updateCursorAnchor() - dp * 40, code.width - width - margin).coerceAtLeast(margin)
+        val row = dp(ROW)
+        space = rest.toInt()
+        // Selalu kelipatan tinggi baris supaya baris terakhir tidak terpotong
+        maxHeight = row * ((space - dp(PANEL_MAX) - border()) / row).coerceIn(2, 5)
         setLocation(left.toInt() + code.offsetX, top.toInt() + code.offsetY)
         super.setSize(width, listHeight + panelHeight + border())
     }
@@ -107,11 +111,23 @@ class CompletionPopup(
         val doc = (resolved[item.source]?.documentation ?: item.source.documentation)
             ?.let { if (it.isLeft) it.left else it.right.value }
             ?.lines()?.filterNot { it.startsWith("```") }?.joinToString("\n")?.trim() ?: ""
-        signature.text = detail
-        signature.visibility = if (detail.isEmpty()) View.GONE else View.VISIBLE
+        // Kata kunci hanya mengulang labelnya, tidak perlu panel
+        val shownDetail = if (detail == item.source.label) "" else detail
+        signature.text = shownDetail
+        signature.visibility = if (shownDetail.isEmpty()) View.GONE else View.VISIBLE
         documentation.text = doc
         documentation.visibility = if (doc.isEmpty()) View.GONE else View.VISIBLE
-        val next = if (detail.isEmpty() && doc.isEmpty()) 0 else (code.dpUnit * PANEL_HEIGHT).toInt()
+        var next = 0
+        if (shownDetail.isNotEmpty() || doc.isNotEmpty()) {
+            panel.visibility = View.VISIBLE
+            panel.measure(
+                View.MeasureSpec.makeMeasureSpec(width - border(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            next = panel.measuredHeight
+            // Tidak muat (keyboard terbuka di layar pendek): daftar lebih penting
+            if (next > space - listHeight - border()) next = 0
+        }
         panel.visibility = if (next == 0) View.GONE else View.VISIBLE
         if (next != panelHeight) {
             panelHeight = next
@@ -177,14 +193,14 @@ class CompletionPopup(
                 selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
                 setOnItemClickListener { _, _, position, _ -> accept(position) }
             }
-            signature = text(13f, "#E6E8EE", mono).apply {
+            signature = text(11.5f, "#E6E8EE", mono).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             }
-            documentation = text(12f, "#9AA0AC").apply {
-                maxLines = 2
+            documentation = text(11f, "#9AA0AC").apply {
+                maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(3), 0, 0)
             }
             panel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -193,7 +209,7 @@ class CompletionPopup(
                     LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(8))
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
                     addView(signature)
                     addView(documentation)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -208,7 +224,7 @@ class CompletionPopup(
                 clipToOutline = true
                 setPadding(dp(1), dp(1), dp(1), dp(1))
                 addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                addView(panel, LinearLayout.LayoutParams(MATCH_PARENT, dp(PANEL_HEIGHT)))
+                addView(panel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
 
@@ -251,21 +267,21 @@ class CompletionPopup(
         }
 
         private fun createRow(): View {
-            val icon = text(16f, "#CCCCCC", codicon).apply { gravity = Gravity.CENTER }
-            val label = text(14f, "#D4D4D4", mono).apply {
+            val icon = text(14f, "#CCCCCC", codicon).apply { gravity = Gravity.CENTER }
+            val label = text(13f, "#D4D4D4", mono).apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val source = text(12f, "#9AA0AC").apply {
+            val source = text(11f, "#9AA0AC").apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.MIDDLE
-                maxWidth = dp(130)
+                maxWidth = dp(100)
             }
             return LinearLayout(code.context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = AbsListView.LayoutParams(MATCH_PARENT, dp(ROW))
-                setPadding(dp(6), 0, dp(10), 0)
-                addView(icon, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+                setPadding(dp(4), 0, dp(8), 0)
+                addView(icon, LinearLayout.LayoutParams(dp(24), WRAP_CONTENT))
                 addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
                 addView(source, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
                 tag = Holder(icon, label, source)
@@ -306,8 +322,10 @@ class CompletionPopup(
     }
 
     private companion object {
-        const val ROW = 32
-        const val PANEL_HEIGHT = 92
+        const val ROW = 28
+        const val MAX_WIDTH = 300
+        /** Perkiraan tinggi panel terbesar: dua baris tanda tangan dan satu baris dokumentasi. */
+        const val PANEL_MAX = 64
         const val BORDER = "#2E3440"
     }
 }
