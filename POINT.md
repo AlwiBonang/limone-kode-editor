@@ -1,0 +1,46 @@
+# POINT: catatan kerja
+
+## Aturan untuk agen AI (wajib)
+1. Baca file ini, `PRD.md`, dan `DESIGN.md` sebelum mengerjakan apa pun.
+2. Setelah tiap pengerjaan: perbarui daftar tahap, "Langkah berikutnya", dan tambah entri di Log.
+3. Centang hanya yang sudah terbukti (build lolos atau sudah dicoba di HP). Selain itu tulis "belum diuji".
+4. Jangan hapus entri log lama.
+
+## Info proyek
+- Repo: https://github.com/AlwiBonang/limone-kode-editor (branch `main`)
+- Paket: `id.limone`
+- Pengguna bekerja dari Termux; build di GitHub Actions; hasil build ke Releases
+- Balas pengguna dalam bahasa Indonesia
+- Sumber editor: https://github.com/Rosemoe/sora-editor
+
+## Status tahap
+- [ ] T0 Bootstrap Node native (workflow `bootstrap.yml` sudah dijalankan, run 51455485025, hasil belum dicek)
+- [ ] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases
+- [ ] T2 Top bar, drawer, activity bar, codicon, Explorer
+- [ ] T3 Editor: tab, simpan, grammar semua bahasa
+- [ ] T4 Terminal + pemasangan bootstrap
+- [ ] T5 LSP + popup completion ala VS Code
+- [ ] T6 Impor tema ikon
+- [ ] T7 Search dan Git
+- [ ] T8 Settings dan perapian
+
+## Langkah berikutnya
+1. Cek hasil run T0: `gh run view 51455485025`. Kode 137 berarti jalankan ulang.
+2. Kerjakan T1 (tidak perlu menunggu T0).
+
+## Belum pasti
+- Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
+
+## Log
+### 2026-12-24
+- Membuat workflow bootstrap (termux-packages `f15be4af`, aarch64, nodejs-lts, npm, git; hasil ke Release `bootstrap`). Belum terbukti berhasil.
+- Keputusan pengguna: server LSP tidak dimatikan saat menganggur.
+- Menambah kebutuhan: server LSP baru menyala saat dipakai, dan server tambahan berbasis npm (contoh intelephense).
+- Pengguna menyetujui rancangan halaman Settings; ditambah preview dan impor tema/font, dengan gambar acuan di `docs/referensi/`.
+- Pengguna menyetujui rancangan layar editor (`docs/referensi/editor.png`); ikon file mengikuti tema di Settings; tombol pintasan bisa diatur.
+- Keputusan pengguna: tema bawaan Dark+, font bawaan JetBrains Mono, warna sintaks harus sama dengan VS Code (semantic highlighting wajib).
+- Menambah aturan geser Explorer (vertikal dan mendatar, tanpa menutup drawer).
+- Pengguna mengonfirmasi perilaku geser Explorer lewat video contoh.
+- Pengguna menyetujui rancangan Explorer (`docs/referensi/explorer-limone.png`).
+- Menambah `.github/workflows/lanjut.yml`: menjalankan ulang bootstrap otomatis bila kena batas waktu (kode 137), maksimal 5 kegagalan. Belum diuji.
+- Run bootstrap pertama gagal: checksum `libcairo` tidak cocok, lalu "Simpan kemajuan" panic sehingga hasil tidak tersimpan. Penyebab cairo ikut: subpaket git-gitk/git-gui (tk). Subpaket itu dan git-svn dibuang, dan penyimpanan diganti memakai `docker cp`. Belum diuji.\n- Membuat `PRD.md`, `DESIGN.md`, `POINT.md`; menambahkan codicon.ttf dan foto acuan.

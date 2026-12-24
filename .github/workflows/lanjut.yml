@@ -1,0 +1,32 @@
+name: Lanjutkan bootstrap
+
+on:
+  workflow_run:
+    workflows: ["Bootstrap Node native"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  lanjut:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      MAKS: 5
+    steps:
+      - name: Jalankan ulang kalau kena batas waktu
+        run: |
+          if ! gh run view "$RUN_ID" --log-failed | grep -q "exit code 137"; then
+            echo "Gagal bukan karena batas waktu. Tidak diulang."
+            exit 0
+          fi
+          jumlah=$(gh run list --workflow=bootstrap.yml --limit 50 --json conclusion -q '[.[] | select(.conclusion=="failure")] | length')
+          if [ "$jumlah" -ge "$MAKS" ]; then
+            echo "Sudah $jumlah kali gagal. Berhenti."
+            exit 1
+          fi
+          gh workflow run bootstrap.yml

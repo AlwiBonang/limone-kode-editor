@@ -26,6 +26,10 @@ jobs:
           git checkout FETCH_HEAD
           sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$APP_ID\"/" scripts/properties.sh
           grep -q "^TERMUX_APP__PACKAGE_NAME=\"$APP_ID\"" scripts/properties.sh
+          # gitk, git-gui, dan git-svn menyeret pustaka grafis (tk, cairo) dan subversion
+          rm packages/git/git-gitk.subpackage.sh packages/git/git-gui.subpackage.sh packages/git/git-svn.subpackage.sh
+          sed -i 's|--with-tcltk=$TERMUX_PREFIX/bin/wish|--without-tcltk|' packages/git/build.sh
+          grep -q -- '--without-tcltk' packages/git/build.sh
 
       - name: Pulihkan hasil build sebelumnya
         uses: actions/cache/restore@v4
@@ -39,10 +43,8 @@ jobs:
         run: |
           ./scripts/run-docker.sh true
           if [ -f ../state/data.tar.gz ]; then
-            cp ../state/data.tar.gz .
-            docker exec termux-package-builder sudo tar -C / -xzf /home/builder/termux-packages/data.tar.gz
+            gunzip -c ../state/data.tar.gz | docker cp -a - termux-package-builder:/
             mkdir -p output && cp -a ../state/output/. output/
-            rm data.tar.gz
           fi
 
       - name: Kompilasi bootstrap (berhenti setelah 4,5 jam)
@@ -55,11 +57,12 @@ jobs:
       - name: Simpan kemajuan
         if: failure() || cancelled()
         run: |
-          docker restart termux-package-builder
-          docker exec termux-package-builder sudo tar -C / -czf /home/builder/termux-packages/data.tar.gz data
+          set -o pipefail
+          docker kill termux-package-builder || true
           rm -rf state && mkdir -p state/output
-          mv tp/data.tar.gz state/
-          cp -a tp/output/. state/output/ 2>/dev/null || true
+          docker cp -a termux-package-builder:/data - | gzip -1 > state/data.tar.gz
+          sudo cp -a tp/output/. state/output/ 2>/dev/null || true
+          sudo chown -R "$(id -u):$(id -g)" state
 
       - uses: actions/cache/save@v4
         if: failure() || cancelled()
