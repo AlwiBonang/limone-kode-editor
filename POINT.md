@@ -5,6 +5,8 @@
 2. Setelah tiap pengerjaan: perbarui daftar tahap, "Langkah berikutnya", dan tambah entri di Log.
 3. Centang hanya yang sudah terbukti (build lolos atau sudah dicoba di HP). Selain itu tulis "belum diuji".
 4. Jangan hapus entri log lama.
+5. Setiap perubahan dan setiap rencana selalu dicatat di `POINT.md`, termasuk rencana yang belum dikerjakan.
+6. Setelah tugas selesai, kirim ZIP seluruh file proyek ke pengguna.
 
 ## Info proyek
 - Repo: https://github.com/AlwiBonang/limone-kode-editor (branch `main`)
@@ -14,8 +16,8 @@
 - Sumber editor: https://github.com/Rosemoe/sora-editor
 
 ## Status tahap
-- [ ] T0 Bootstrap Node native (zip 159 MB sudah ada di Release `bootstrap`; belum dibuktikan jalan di HP)
-- [ ] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases (kode ditulis, belum pernah di-build)
+- [x] T0 Bootstrap Node native (terbukti di HP)
+- [x] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases (APK terpasang dan jalan di HP)
 - [ ] T2 Top bar, drawer, activity bar, codicon, Explorer
 - [ ] T3 Editor: tab, simpan, grammar semua bahasa
 - [ ] T4 Terminal + pemasangan bootstrap
@@ -25,9 +27,8 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Jalankan workflow `Build APK`; perbaiki bila gagal.
-2. Pasang APK, tekan "Uji Node". `node -v` dan `npm -v` harus tampil (mencentang T0).
-3. Lanjut T2.
+1. Minta `PRD.md`, `DESIGN.md`, `docs/referensi/` dari pengguna (tidak ada di ZIP yang dikirim).
+2. Kerjakan T2: top bar, drawer, activity bar, codicon, Explorer.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -47,3 +48,7 @@
 - Run bootstrap pertama gagal: checksum `libcairo` tidak cocok, lalu "Simpan kemajuan" panic sehingga hasil tidak tersimpan. Penyebab cairo ikut: subpaket git-gitk/git-gui (tk). Subpaket itu dan git-svn dibuang, dan penyimpanan diganti memakai `docker cp`. Belum diuji.\n- Kompilasi bootstrap berhasil di GitHub (sekitar 2 jam 55 menit), tetapi zip gagal dipindah keluar container (Permission denied) dan tidak tersimpan. Workflow diperbaiki: zip diambil dengan `docker cp`, unggah dilakukan sebelum penyimpanan cache. Belum diuji.
 - T1: menulis proyek `app/` (editor sora 0.24.7 dari Maven, pemasang bootstrap, tombol Uji Node) dan `apk.yml` (Release `apk`). Belum di-build.
 - Membuat `PRD.md`, `DESIGN.md`, `POINT.md`; menambahkan codicon.ttf dan foto acuan.
+- `codicon.ttf` tidak ada di ZIP tahap 1 padahal dimuat MainActivity (akan crash saat dibuka). Ditambahkan memakai file kiriman pengguna (663 glyph); glyph menu U+EB94 sudah diperiksa. Belum di-build.
+- Uji di HP (tangkapan layar pengguna): bootstrap terpasang, node v24.24.0, npm 12.2.3, git 2.98.0, android arm64, kode keluar 0. Skrip second-stage menampilkan `line 290: [: =: unary operator expected` tetapi tetap melapor berhasil; belum diselidiki.
+- Aturan baru dari pengguna: setiap perubahan dan rencana selalu dicatat di `POINT.md`.
+- Aturan baru dari pengguna: setelah tugas selesai, kirim ZIP seluruh file. ZIP `limone-tahap1_1.zip` belum memuat `codicon.ttf` dan catatan hasil uji; keduanya digabungkan ke ZIP kiriman.
