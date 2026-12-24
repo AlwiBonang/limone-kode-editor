@@ -81,3 +81,5 @@
 - Uji di HP (tangkapan layar): terminal T4 jalan, tetapi muncul `Permission denied` untuk `/data/data/com.termux` dari `etc/profile.d/init-termux-properties.sh`. Bootstrap diperiksa: biner memakai id.limone, skrip termux-tools masih com.termux. `Bootstrap.kt` kini mengganti path itu di skrip sebelum sesi dibuat.
 - Pengguna melaporkan terminal setelah perbaikan path sudah aman.
 - T4 banyak sesi (`Terminal.kt`; belum di-build, belum diperiksa tipe, belum diuji): tab `bash 1`, `bash 2`, dst. di header, tombol sesi baru, tutup sesi (konfirmasi bila masih berjalan), mulai ulang sesi aktif.
+- Uji di HP (tangkapan layar): versi banyak sesi terpasang (tab `bash 1` dan tombolnya tampil); butir uji sesi belum dilaporkan. `apt install clang` gagal karena paket repo Termux menunjuk com.termux (lihat 2a); kebutuhan clang belum diputuskan.
+- Menambah ganti nama sesi terminal (tekan lama tab). Belum di-build, belum diperiksa tipe, belum diuji.

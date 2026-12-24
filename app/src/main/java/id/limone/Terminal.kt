@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,7 +34,7 @@ class Terminal(
 ) : LinearLayout(activity), TerminalViewClient, TerminalSessionClient {
 
     private val view = TerminalView(activity, null)
-    private class Tab(val number: Int, var session: TerminalSession)
+    private class Tab(val number: Int, var session: TerminalSession, var name: String = "bash $number")
 
     private val sessions = mutableListOf<Tab>()
     private var active: Tab? = null
@@ -142,7 +143,7 @@ class Terminal(
             return
         }
         AlertDialog.Builder(activity)
-            .setTitle("Tutup sesi ${tab.number}?")
+            .setTitle("Tutup sesi ${tab.name}?")
             .setMessage("Proses di sesi ini akan dihentikan.")
             .setPositiveButton("Tutup") { _, _ -> remove(tab) }
             .setNegativeButton("Batal", null)
@@ -178,16 +179,38 @@ class Terminal(
         return TerminalSession(bootstrap.bash, dir.path, arrayOf("-bash"), bootstrap.terminalEnvironment(), 2000, this)
     }
 
+    /** Nama kosong mengembalikan nama bawaan. */
+    private fun rename(tab: Tab) {
+        val input = EditText(activity).apply {
+            setSingleLine()
+            setText(tab.name)
+            selectAll()
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Ganti nama sesi")
+            .setView(input)
+            .setPositiveButton("Simpan") { _, _ ->
+                tab.name = input.text.toString().trim().ifEmpty { "bash ${tab.number}" }
+                drawTabs()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
     private fun drawTabs() {
         tabs.removeAllViews()
         sessions.forEach { tab ->
-            val name = if (tab.session.isRunning || tab.session.emulator == null) "bash ${tab.number}" else "bash ${tab.number} (selesai)"
+            val name = if (tab.session.isRunning || tab.session.emulator == null) tab.name else "${tab.name} (selesai)"
             tabs.addView(label(name, 14f).apply {
                 setPadding(dp(14), 0, dp(14), 0)
                 if (tab === active) setBackgroundColor(Color.parseColor("#1D3053"))
                 setOnClickListener {
                     select(tab)
                     view.requestFocus()
+                }
+                setOnLongClickListener {
+                    rename(tab)
+                    true
                 }
             }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
