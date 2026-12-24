@@ -14,8 +14,8 @@
 - Sumber editor: https://github.com/Rosemoe/sora-editor
 
 ## Status tahap
-- [ ] T0 Bootstrap Node native (workflow `bootstrap.yml` sudah dijalankan, run 51455485025, hasil belum dicek)
-- [ ] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases
+- [ ] T0 Bootstrap Node native (zip 159 MB sudah ada di Release `bootstrap`; belum dibuktikan jalan di HP)
+- [ ] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases (kode ditulis, belum pernah di-build)
 - [ ] T2 Top bar, drawer, activity bar, codicon, Explorer
 - [ ] T3 Editor: tab, simpan, grammar semua bahasa
 - [ ] T4 Terminal + pemasangan bootstrap
@@ -25,8 +25,9 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Cek hasil run T0: `gh run view 51455485025`. Kode 137 berarti jalankan ulang.
-2. Kerjakan T1 (tidak perlu menunggu T0).
+1. Jalankan workflow `Build APK`; perbaiki bila gagal.
+2. Pasang APK, tekan "Uji Node". `node -v` dan `npm -v` harus tampil (mencentang T0).
+3. Lanjut T2.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -44,4 +45,5 @@
 - Pengguna menyetujui rancangan Explorer (`docs/referensi/explorer-limone.png`).
 - Menambah `.github/workflows/lanjut.yml`: menjalankan ulang bootstrap otomatis bila kena batas waktu (kode 137), maksimal 5 kegagalan. Belum diuji.
 - Run bootstrap pertama gagal: checksum `libcairo` tidak cocok, lalu "Simpan kemajuan" panic sehingga hasil tidak tersimpan. Penyebab cairo ikut: subpaket git-gitk/git-gui (tk). Subpaket itu dan git-svn dibuang, dan penyimpanan diganti memakai `docker cp`. Belum diuji.\n- Kompilasi bootstrap berhasil di GitHub (sekitar 2 jam 55 menit), tetapi zip gagal dipindah keluar container (Permission denied) dan tidak tersimpan. Workflow diperbaiki: zip diambil dengan `docker cp`, unggah dilakukan sebelum penyimpanan cache. Belum diuji.
+- T1: menulis proyek `app/` (editor sora 0.24.7 dari Maven, pemasang bootstrap, tombol Uji Node) dan `apk.yml` (Release `apk`). Belum di-build.
 - Membuat `PRD.md`, `DESIGN.md`, `POINT.md`; menambahkan codicon.ttf dan foto acuan.

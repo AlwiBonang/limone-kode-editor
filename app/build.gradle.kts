@@ -1,0 +1,51 @@
+plugins {
+    id("com.android.application")
+}
+
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+
+android {
+    namespace = "id.limone"
+    compileSdk { version = release(37) }
+
+    defaultConfig {
+        applicationId = "id.limone"
+        minSdk = 26
+        // Harus 28: Android melarang menjalankan binary unduhan pada target yang lebih baru
+        targetSdk = 28
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+        versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("limone") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASS")
+                keyAlias = "limone"
+                keyPassword = System.getenv("KEYSTORE_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("limone") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        // targetSdk 28 disengaja (distribusi di luar Play Store)
+        checkReleaseBuilds = false
+    }
+}
+
+dependencies {
+    implementation("io.github.rosemoe:editor:0.24.7")
+}
