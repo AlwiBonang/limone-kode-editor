@@ -28,7 +28,7 @@
 
 ## Langkah berikutnya
 1. Push, tunggu `Build APK`; uji tab: buka banyak file, pindah tab (kursor dan undo tetap), titik belum disimpan, tombol simpan, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
-2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu, titik penanda di Explorer, geser dari activity bar untuk menutup drawer.
+2. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, Ctrl+P, Favorit, Outline, sisa menu, geser dari activity bar untuk menutup drawer.
 3. Sisa T3: grammar semua bahasa.
 
 ## Belum pasti
@@ -63,3 +63,6 @@
 - T3 sebagian (`MainActivity.kt`; belum di-build, belum diuji): banyak tab, penanda belum disimpan, tombol simpan, konfirmasi saat menutup tab. Simpan otomatis saat ganti file dihapus; saat keluar aplikasi masih menyimpan semua.
 - Tangkapan layar pengguna: versi tab sudah jalan di HP (dua tab terbuka). Butir uji lain belum dilaporkan.
 - Pengguna menanyakan undo. Ditambahkan baris tombol di atas keyboard: Undo, Redo, Tab, panah, simbol (belum di-build, belum diuji). Esc dan pengaturan tombol belum ada.
+- Pengguna melaporkan baris tombol (undo dan lainnya) jalan di HP: "Sip jalan".
+- T2 navigasi (belum di-build, belum diuji): Recent Files (maks 6), breadcrumb (ketuk untuk menampilkan file di Explorer), titik penanda belum disimpan di Explorer.
+

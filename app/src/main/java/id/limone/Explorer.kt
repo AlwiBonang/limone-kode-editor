@@ -35,7 +35,8 @@ class Explorer(
     private val icons: Typeface,
     private val open: (File) -> Unit,
     private val beforeChange: () -> Boolean,
-    private val afterChange: () -> Unit
+    private val afterChange: () -> Unit,
+    private val unsaved: () -> List<File>
 ) : LinearLayout(activity) {
 
     private val prefs = activity.getSharedPreferences("explorer", Context.MODE_PRIVATE)
@@ -51,6 +52,9 @@ class Explorer(
     private var query = ""
     private var searchId = 0
     private val tree = LinearLayout(activity).apply { orientation = VERTICAL }
+    private val recentList = LinearLayout(activity).apply { orientation = VERTICAL }
+    private var showRecent = false
+    private var changed = emptyList<String>()
 
     init {
         orientation = VERTICAL
@@ -88,6 +92,7 @@ class Explorer(
             addView(tree)
         }
         addView(ScrollView(activity).apply { addView(wide) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(recentList, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Folder terakhir dipakai lagi bila masih bisa dibaca
         val last = prefs.getString("root", null)?.let(::File)
         use(if (last != null && (last == home || allowed()) && last.listFiles() != null) last else home)
@@ -153,8 +158,55 @@ class Explorer(
             .show()
     }
 
+    /** File yang pernah dibuka, terbaru di depan. */
+    private fun recentFiles() = prefs.getString("files", "").orEmpty()
+        .split('\n').filter { it.isNotEmpty() }.map(::File)
+
+    fun addRecent(file: File) {
+        val list = (listOf(file) + recentFiles()).map { it.path }.distinct().take(6)
+        prefs.edit().putString("files", list.joinToString("\n")).apply()
+        renderRecent()
+    }
+
+    private fun renderRecent() {
+        recentList.removeAllViews()
+        val chevron = if (showRecent) "\u25BE" else "\u25B8"
+        recentList.addView(text("$chevron Recent Files", 13f).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                showRecent = !showRecent
+                renderRecent()
+            }
+        }, LayoutParams(MATCH_PARENT, dp(36)))
+        if (!showRecent) return
+        val files = recentFiles().filter { it.isFile }
+        if (files.isEmpty()) recentList.addView(text("Belum ada", 13f))
+        files.forEach { file ->
+            val label = file.name + "  \u00B7  " + file.parentFile?.name
+            recentList.addView(text(label, 14f).apply {
+                isSingleLine = true
+                setOnClickListener { open(file) }
+            }, LayoutParams(MATCH_PARENT, dp(32)))
+        }
+    }
+
+    /** Membuka folder induk dan memilih file di pohon, bila ada di workspace ini. */
+    fun reveal(file: File) {
+        if (file.path.startsWith(root.path + File.separator)) {
+            selected = file.path
+            var parent = file.parentFile
+            while (parent != null && parent != root) {
+                expanded.add(parent.path)
+                parent = parent.parentFile
+            }
+        }
+        refresh()
+    }
+
     fun refresh() {
         searchId++
+        changed = unsaved().map { it.path }
+        renderRecent()
         tree.removeAllViews()
         if (query.isNotEmpty()) return search(searchId, query)
         addChildren(root, 0)
@@ -244,6 +296,10 @@ class Explorer(
             addView(icon("\uEA7B"), LayoutParams(dp(20), MATCH_PARENT))
         }
         addView(text(file.name, 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        // Titik: file belum disimpan, atau folder yang berisi file seperti itu
+        if (file.path in changed || changed.any { it.startsWith(file.path + File.separator) }) {
+            addView(icon("\uEA71").apply { textSize = 10f }, LayoutParams(dp(20), MATCH_PARENT))
+        }
         setOnClickListener {
             selected = file.path
             if (file.isDirectory) {

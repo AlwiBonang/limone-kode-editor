@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Environment
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -40,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var tabScroll: HorizontalScrollView
     private lateinit var icons: Typeface
     private lateinit var keys: HorizontalScrollView
+    private lateinit var crumbs: TextView
 
     /** Satu file terbuka. content menyimpan teks beserta riwayat undo-nya. */
     private class Tab(val file: File, var content: Content, var saved: String) {
@@ -106,6 +109,19 @@ class MainActivity : Activity() {
             editor.postDelayed(checkDirty, 300)
         }
         keys = buildKeys()
+        crumbs = label("", 12f).apply {
+            setBackgroundColor(PANEL)
+            setTextColor(Color.parseColor("#8A8F9C"))
+            isSingleLine = true
+            // Bila terlalu panjang, bagian depan yang dipotong supaya nama file tetap terlihat
+            ellipsize = TextUtils.TruncateAt.START
+            visibility = View.GONE
+            setOnClickListener {
+                val tab = active ?: return@setOnClickListener
+                showDrawer(true)
+                explorer.reveal(tab.file)
+            }
+        }
         renderTabs()
 
         logView = TextView(this).apply {
@@ -125,6 +141,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0C0F"))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+            addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(28)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
@@ -174,7 +191,9 @@ class MainActivity : Activity() {
 
     private fun buildDrawer(codicon: Typeface): FrameLayout {
         val home = File(filesDir, "home").apply { mkdirs() }
-        explorer = Explorer(this, home, codicon, ::openFile, ::saveAll, ::closeMissing)
+        explorer = Explorer(this, home, codicon, ::openFile, ::saveAll, ::closeMissing) {
+            tabs.filter { textOf(it) != it.saved }.map { it.file }
+        }
         val content = FrameLayout(this).apply {
             setBackgroundColor(PANEL)
             isClickable = true
@@ -241,6 +260,7 @@ class MainActivity : Activity() {
     }
 
     private fun showDrawer(show: Boolean) {
+        if (show) explorer.refresh()
         drawer.visibility = if (show) View.VISIBLE else View.GONE
     }
 
@@ -266,6 +286,7 @@ class MainActivity : Activity() {
         val tab = Tab(file, content, content.toString())
         tabs.add(tab)
         show(tab)
+        explorer.addRecent(file)
         showDrawer(false)
     }
 
@@ -343,7 +364,19 @@ class MainActivity : Activity() {
         tabs.filter { !it.file.exists() }.forEach { remove(it) }
     }
 
+    private fun renderCrumbs() {
+        val file = active?.file
+        crumbs.visibility = if (file == null) View.GONE else View.VISIBLE
+        if (file == null) return
+        val home = File(filesDir, "home").path + "/"
+        val storage = Environment.getExternalStorageDirectory().path + "/"
+        val path = if (file.path.startsWith(home)) "Home/" + file.path.removePrefix(home)
+        else file.path.removePrefix(storage)
+        crumbs.text = path.replace("/", "  \u203A  ")
+    }
+
     private fun renderTabs() {
+        renderCrumbs()
         tabBar.removeAllViews()
         if (tabs.isEmpty()) {
             tabBar.addView(label("Limone Kode Editor", 16f), LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
