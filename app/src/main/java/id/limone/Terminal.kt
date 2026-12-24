@@ -1,6 +1,7 @@
 package id.limone
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,7 +24,7 @@ import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import java.io.File
 
-/** Satu sesi bash dari bootstrap. Sesi tetap hidup saat panel disembunyikan. */
+/** Beberapa sesi bash dari bootstrap. Sesi tetap hidup saat panel disembunyikan. */
 class Terminal(
     private val activity: Activity,
     private val bootstrap: Bootstrap,
@@ -32,7 +33,12 @@ class Terminal(
 ) : LinearLayout(activity), TerminalViewClient, TerminalSessionClient {
 
     private val view = TerminalView(activity, null)
-    private var session: TerminalSession? = null
+    private class Tab(val number: Int, var session: TerminalSession)
+
+    private val sessions = mutableListOf<Tab>()
+    private var active: Tab? = null
+    private val session: TerminalSession? get() = active?.session
+    private val tabs = LinearLayout(activity)
     private var directory: File? = null
     private var textSize = dp(13)
     private var ctrl = false
@@ -48,10 +54,19 @@ class Terminal(
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#11141D"))
-            addView(label("Terminal", 16f), LayoutParams(0, MATCH_PARENT, 1f))
-            // Mulai ulang sesi, dan sembunyikan panel
-            addView(label("\uEB37", 20f).apply { typeface = icons; setOnClickListener { restart() } }, LayoutParams(dp(48), MATCH_PARENT))
-            addView(label("\uEA76", 20f).apply { typeface = icons; setOnClickListener { hide() } }, LayoutParams(dp(48), MATCH_PARENT))
+            addView(HorizontalScrollView(activity).apply {
+                addView(tabs, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }, LayoutParams(0, MATCH_PARENT, 1f))
+            // Sesi baru, tutup sesi, mulai ulang sesi, dan sembunyikan panel
+            fun button(glyph: String, name: String, action: () -> Unit) = addView(label(glyph, 20f).apply {
+                typeface = icons
+                contentDescription = name
+                setOnClickListener { action() }
+            }, LayoutParams(dp(44), MATCH_PARENT))
+            button("\uEA60", "Sesi baru") { add() }
+            button("\uEA81", "Tutup sesi") { confirmRemove() }
+            button("\uEB37", "Mulai ulang sesi") { restart() }
+            button("\uEA76", "Sembunyikan terminal") { hide() }
         }
         addView(header, LayoutParams(MATCH_PARENT, dp(48)))
         view.setTerminalViewClient(this)
@@ -88,7 +103,7 @@ class Terminal(
     fun show(dir: File) {
         directory = dir
         visibility = View.VISIBLE
-        if (session == null) start()
+        if (sessions.isEmpty()) add()
         view.requestFocus()
         keyboard(true)
     }
@@ -98,21 +113,84 @@ class Terminal(
         visibility = View.GONE
     }
 
+    /** Mematikan semua sesi. */
     fun close() {
-        session?.finishIfRunning()
-        session = null
+        sessions.forEach { it.session.finishIfRunning() }
+        sessions.clear()
+        active = null
+    }
+
+    private fun add() {
+        // Nomor terkecil yang belum dipakai
+        val number = generateSequence(1) { it + 1 }.first { n -> sessions.none { it.number == n } }
+        val tab = Tab(number, create())
+        sessions.add(tab)
+        select(tab)
+    }
+
+    private fun select(tab: Tab) {
+        active = tab
+        view.attachSession(tab.session)
+        view.onScreenUpdated()
+        drawTabs()
+    }
+
+    private fun confirmRemove() {
+        val tab = active ?: return
+        if (!tab.session.isRunning) {
+            remove(tab)
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Tutup sesi ${tab.number}?")
+            .setMessage("Proses di sesi ini akan dihentikan.")
+            .setPositiveButton("Tutup") { _, _ -> remove(tab) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Menutup sesi terakhir sekaligus menyembunyikan panel. */
+    private fun remove(tab: Tab) {
+        val index = sessions.indexOf(tab)
+        if (index < 0) return
+        tab.session.finishIfRunning()
+        sessions.removeAt(index)
+        if (sessions.isEmpty()) {
+            active = null
+            drawTabs()
+            hide()
+        } else if (tab === active) {
+            select(sessions[index.coerceAtMost(sessions.lastIndex)])
+        } else {
+            drawTabs()
+        }
     }
 
     private fun restart() {
-        close()
-        start()
+        val tab = active ?: return
+        tab.session.finishIfRunning()
+        tab.session = create()
+        select(tab)
     }
 
-    private fun start() {
+    private fun create(): TerminalSession {
         val dir = directory?.takeIf { it.isDirectory && it.canRead() } ?: bootstrap.home
-        val new = TerminalSession(bootstrap.bash, dir.path, arrayOf("-bash"), bootstrap.terminalEnvironment(), 2000, this)
-        session = new
-        view.attachSession(new)
+        return TerminalSession(bootstrap.bash, dir.path, arrayOf("-bash"), bootstrap.terminalEnvironment(), 2000, this)
+    }
+
+    private fun drawTabs() {
+        tabs.removeAllViews()
+        sessions.forEach { tab ->
+            val name = if (tab.session.isRunning || tab.session.emulator == null) "bash ${tab.number}" else "bash ${tab.number} (selesai)"
+            tabs.addView(label(name, 14f).apply {
+                setPadding(dp(14), 0, dp(14), 0)
+                if (tab === active) setBackgroundColor(Color.parseColor("#1D3053"))
+                setOnClickListener {
+                    select(tab)
+                    view.requestFocus()
+                }
+            }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        }
     }
 
     private fun keyboard(show: Boolean) {
@@ -181,7 +259,7 @@ class Terminal(
     }
 
     override fun onTitleChanged(changedSession: TerminalSession) {}
-    override fun onSessionFinished(finishedSession: TerminalSession) {}
+    override fun onSessionFinished(finishedSession: TerminalSession) = drawTabs()
 
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji ulang terminal setelah perbaikan path (belum di-build, belum diuji), lalu banyak sesi. Outline menunggu T5.
+1. Build lalu uji banyak sesi terminal di HP: tambah, pindah, tutup, mulai ulang, sesi selesai (`exit`), sembunyikan lalu buka lagi. Kalau aman, T4 dicentang dan lanjut T5. Outline menunggu T5.
 2a. `pkg`/`apt install` memakai repo resmi Termux (paket dibuat untuk com.termux), jangan dipakai di Limone; perlu repo sendiri atau paket tambahan dimasukkan ke bootstrap (belum diputuskan).
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 
@@ -79,3 +79,5 @@
 - Pengguna melaporkan T3 warna sintaks sudah dites dan aman. T3 dicentang; uji tutup tab dan rename/delete file terbuka belum dilaporkan khusus.
 - T4 bagian 1 (belum di-build, belum diuji): `Terminal.kt` satu sesi bash, baris tombol, tombol terminal menggantikan "Uji Node". terminal-emulator + terminal-view Termux v0.118.3 (Apache 2.0) disalin ke `app/` (bukan modul `terminal/` seperti di DESIGN), dibangun dengan ndkBuild, hanya arm64-v8a. Sesi tidak dijaga foreground service, bisa dimatikan Android saat di latar belakang. Kode Kotlin/Java diperiksa tipe; build native dan resource belum diuji.
 - Uji di HP (tangkapan layar): terminal T4 jalan, tetapi muncul `Permission denied` untuk `/data/data/com.termux` dari `etc/profile.d/init-termux-properties.sh`. Bootstrap diperiksa: biner memakai id.limone, skrip termux-tools masih com.termux. `Bootstrap.kt` kini mengganti path itu di skrip sebelum sesi dibuat.
+- Pengguna melaporkan terminal setelah perbaikan path sudah aman.
+- T4 banyak sesi (`Terminal.kt`; belum di-build, belum diperiksa tipe, belum diuji): tab `bash 1`, `bash 2`, dst. di header, tombol sesi baru, tutup sesi (konfirmasi bila masih berjalan), mulai ulang sesi aktif.
