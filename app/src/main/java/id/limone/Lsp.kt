@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.util.Log
 import android.widget.Toast
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.lsp.client.connection.StreamConnectionProvider
 import io.github.rosemoe.sora.lsp.client.languageserver.serverdefinition.CustomLanguageServerDefinition
@@ -87,6 +88,10 @@ class Lsp(
 
     init {
         editor.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> completions.onEdit(event) }
+        // sora menaruh ulang petunjuk saat digeser, jadi posisinya dirapikan sesudahnya
+        val placeHint = Runnable { (document?.signatureHelpWindow?.layout as? HintSignatureLayout)?.place() }
+        popup.onMoved = { editor.post(placeHint) }
+        editor.subscribeEvent(ScrollEvent::class.java) { _, _ -> editor.post(placeHint) }
         // Popup info hanya untuk ketukan atau tekan lama, bukan saat mengetik
         editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
             document?.let(::decorate)
@@ -211,7 +216,7 @@ class Lsp(
             }
         }
         document.signatureHelpWindow?.let {
-            if (it.layout !is HintSignatureLayout) it.layout = HintSignatureLayout()
+            if (it.layout !is HintSignatureLayout) it.layout = HintSignatureLayout { popup.aboveHeight }
         }
     }
 

@@ -43,6 +43,13 @@ class CompletionPopup(
     /** Tinggi petunjuk parameter yang menempati ruang tepat di atas baris kursor. */
     var reservedAbove: () -> Int = { 0 }
 
+    /** Tinggi popup bila sedang berada di atas baris kursor, selain itu 0. */
+    var aboveHeight = 0
+        private set
+
+    /** Dipanggil setelah popup berpindah atau tertutup, supaya petunjuk parameter ikut menyesuaikan. */
+    var onMoved: () -> Unit = {}
+
     private val rows = Rows()
     private val resolved = IdentityHashMap<LspItem, LspItem>()
     private var listHeight = 0
@@ -95,6 +102,19 @@ class CompletionPopup(
     override fun hide() {
         docsOpen = false
         super.hide()
+        released()
+    }
+
+    // Geser cepat menutup popup lewat dismiss, bukan hide
+    override fun dismiss() {
+        super.dismiss()
+        released()
+    }
+
+    private fun released() {
+        if (aboveHeight == 0) return
+        aboveHeight = 0
+        onMoved()
     }
 
     /** Tinggi yang diberikan sora hanya untuk daftar; panel dokumentasi ditambahkan di bawahnya. */
@@ -127,12 +147,14 @@ class CompletionPopup(
     private fun place(width: Int) {
         val row = dp(ROW)
         val bottom = cursorBottom()
-        val top = bottom - code.rowHeight - reservedAbove()
+        val top = bottom - code.rowHeight
+        // Di atas baris, sisakan tempat untuk petunjuk parameter di atas popup ini
+        val room = top - reservedAbove()
         val below = code.height - bottom
         val count = rows.count
         val needed = row * (if (count == 0) ROWS else minOf(count, ROWS)) + panelHeight + border()
-        val above = needed > below && top > below
-        space = if (above) top else below
+        val above = needed > below && room > below
+        space = if (above) room else below
         // Selalu kelipatan tinggi baris supaya baris terakhir tidak terpotong
         maxHeight = row * ((space - panelHeight - border()) / row).coerceIn(2, ROWS)
         if (count > 0) listHeight = minOf(row * count, maxHeight)
@@ -140,6 +162,8 @@ class CompletionPopup(
         val y = if (above) top - total else bottom
         setLocation(left().toInt() + code.offsetX, y + code.offsetY)
         super.setSize(width, total)
+        aboveHeight = if (above && count > 0) total else 0
+        onMoved()
     }
 
     /** Garis tepi atas dan bawah. */

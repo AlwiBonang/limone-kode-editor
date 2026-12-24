@@ -58,7 +58,10 @@ class SmallHoverLayout(private val base: HoverLayout = DefaultHoverLayout()) : H
 }
 
 /** Petunjuk parameter: teks tipis tanpa kotak di atas baris kursor, parameter aktif ditebalkan. */
-class HintSignatureLayout : SignatureHelpLayout {
+class HintSignatureLayout(
+    /** Tinggi popup saran yang sedang menempati ruang tepat di atas baris. */
+    private val completionHeight: () -> Int
+) : SignatureHelpLayout {
     private lateinit var window: SignatureHelpWindow
     private lateinit var hint: TextView
 
@@ -114,20 +117,27 @@ class HintSignatureLayout : SignatureHelpLayout {
             }
         }
         hint.text = text
-        hint.post { place() }
+        hint.post {
+            place()
+            // Popup saran di atas baris dihitung ulang supaya menyisakan tempat untuk petunjuk ini
+            val completion = window.editor.getComponent(EditorAutoCompletion::class.java)
+            if (completion.isShowing) completion.updateCompletionWindowPosition(false)
+        }
     }
 
-    /** sora menengahkan jendela di kursor; petunjuk ini dirapatkan ke area teks, tepat di atas baris. */
-    private fun place() {
-        if (!window.isShowing) return
+    /**
+     * sora menengahkan jendela di kursor; petunjuk ini dirapatkan ke area teks, di atas baris,
+     * atau di atas popup saran bila popup itu yang menempel di baris.
+     */
+    fun place() {
+        if (!::window.isInitialized || !window.isShowing) return
         val editor = window.editor
         val cursor = editor.cursor.left()
         val x = editor.measureTextRegionOffset().toInt().coerceIn(0, (editor.width - window.width).coerceAtLeast(0))
-        val y = editor.getCharOffsetY(cursor.line, cursor.column) - editor.rowHeight - window.height
-        if (y >= 0) window.setLocationAbsolutely(x, y.toInt())
-        // Popup saran yang berada di atas baris digeser supaya tidak menutupi petunjuk ini
-        val completion = editor.getComponent(EditorAutoCompletion::class.java)
-        if (completion.isShowing) completion.updateCompletionWindowPosition(false)
+        val top = editor.getCharOffsetY(cursor.line, cursor.column) - editor.rowHeight
+        val y = top - completionHeight() - window.height
+        // Tidak muat tanpa menumpuk: lebih baik disembunyikan
+        if (y >= 0) window.setLocationAbsolutely(x, y.toInt()) else window.dismiss()
     }
 
     override fun onTextSizeChanged(oldSize: Float, newSize: Float) = Unit
