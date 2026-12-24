@@ -43,4 +43,5 @@
 - Pengguna mengonfirmasi perilaku geser Explorer lewat video contoh.
 - Pengguna menyetujui rancangan Explorer (`docs/referensi/explorer-limone.png`).
 - Menambah `.github/workflows/lanjut.yml`: menjalankan ulang bootstrap otomatis bila kena batas waktu (kode 137), maksimal 5 kegagalan. Belum diuji.
-- Run bootstrap pertama gagal: checksum `libcairo` tidak cocok, lalu "Simpan kemajuan" panic sehingga hasil tidak tersimpan. Penyebab cairo ikut: subpaket git-gitk/git-gui (tk). Subpaket itu dan git-svn dibuang, dan penyimpanan diganti memakai `docker cp`. Belum diuji.\n- Membuat `PRD.md`, `DESIGN.md`, `POINT.md`; menambahkan codicon.ttf dan foto acuan.
+- Run bootstrap pertama gagal: checksum `libcairo` tidak cocok, lalu "Simpan kemajuan" panic sehingga hasil tidak tersimpan. Penyebab cairo ikut: subpaket git-gitk/git-gui (tk). Subpaket itu dan git-svn dibuang, dan penyimpanan diganti memakai `docker cp`. Belum diuji.\n- Kompilasi bootstrap berhasil di GitHub (sekitar 2 jam 55 menit), tetapi zip gagal dipindah keluar container (Permission denied) dan tidak tersimpan. Workflow diperbaiki: zip diambil dengan `docker cp`, unggah dilakukan sebelum penyimpanan cache. Belum diuji.
+- Membuat `PRD.md`, `DESIGN.md`, `POINT.md`; menambahkan codicon.ttf dan foto acuan.

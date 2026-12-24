@@ -30,6 +30,9 @@ jobs:
           rm packages/git/git-gitk.subpackage.sh packages/git/git-gui.subpackage.sh packages/git/git-svn.subpackage.sh
           sed -i 's|--with-tcltk=$TERMUX_PREFIX/bin/wish|--without-tcltk|' packages/git/build.sh
           grep -q -- '--without-tcltk' packages/git/build.sh
+          # Folder repo tidak bisa ditulis dari container, jadi zip ditaruh di /data/data
+          sed -i 's|\(mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip"\).*|\1 /data/data/|' scripts/build-bootstraps.sh
+          grep -q 'bootstrap-${1}.zip" /data/data/' scripts/build-bootstraps.sh
 
       - name: Pulihkan hasil build sebelumnya
         uses: actions/cache/restore@v4
@@ -53,6 +56,16 @@ jobs:
         run: |
           ./scripts/run-docker.sh timeout -s KILL 270m \
             ./scripts/build-bootstraps.sh --architectures aarch64 --add nodejs-lts,npm,git
+          docker cp termux-package-builder:/data/data/bootstrap-aarch64.zip .
+          test -s bootstrap-aarch64.zip
+
+      - name: Unggah ke Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view bootstrap >/dev/null 2>&1 || gh release create bootstrap --title "Bootstrap aarch64" --notes "Node.js, npm, git untuk $APP_ID"
+          gh release upload bootstrap tp/bootstrap-aarch64.zip --clobber
 
       - name: Simpan kemajuan
         if: failure() || cancelled()
@@ -69,14 +82,6 @@ jobs:
         with:
           path: state
           key: tp-${{ env.APP_ID }}-${{ env.TERMUX_REF }}-${{ github.run_id }}
-
-      - name: Unggah ke Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view bootstrap >/dev/null 2>&1 || gh release create bootstrap --title "Bootstrap aarch64" --notes "Node.js, npm, git untuk $APP_ID"
-          gh release upload bootstrap tp/bootstrap-aarch64.zip --clobber
 
       - name: Hapus cache build
         continue-on-error: true
