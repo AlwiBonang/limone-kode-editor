@@ -19,7 +19,7 @@
 - [x] T0 Bootstrap Node native (terbukti di HP)
 - [x] T1 Proyek aplikasi dari sora-editor + workflow APK ke Releases (APK terpasang dan jalan di HP)
 - [ ] T2 Top bar, drawer, activity bar, codicon, Explorer
-- [ ] T3 Editor: tab, simpan, grammar semua bahasa
+- [x] T3 Editor: tab, simpan, grammar semua bahasa
 - [ ] T4 Terminal + pemasangan bootstrap
 - [ ] T5 LSP + popup completion ala VS Code
 - [ ] T6 Impor tema ikon
@@ -27,7 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Uji T3 warna sintaks di HP (belum di-build, belum diuji), lalu bandingkan dengan VS Code. Setelah itu T4 terminal; Outline menunggu T5.
+1. Uji terminal di HP (belum di-build, belum diuji): bash, node, npm, git, tombol Ctrl/Alt/panah, salin/tempel. Setelah itu banyak sesi (belum dikerjakan). Outline menunggu T5.
 2. Uji tab yang belum dilaporkan: kursor dan undo tetap saat pindah tab, tutup tab (Simpan/Buang/Batal), rename/delete file yang terbuka.
 
 ## Belum pasti
@@ -75,3 +75,5 @@
 - Pengguna melaporkan Limone tidak muncul di daftar "Buka dengan". Ditambahkan intent-filter VIEW/EDIT, `Incoming.kt`, dan `singleTask`: file asli dipakai bila path-nya bisa ditulis, selain itu disalin ke home/Diterima. `Incoming.kt` lolos cek tipe; `MainActivity.kt` tidak bisa diperiksa penuh (tidak ada sora-editor). Belum di-build, belum diuji.
 - Pengguna melaporkan Limone muncul di "Buka dengan" dan sudah berhasil jalan.
 - T3 warna sintaks: `Syntax.kt`, grammar dan tema Dark+ dari VS Code 1.151.1 di `assets/textmate` (HTML, CSS, JS, JSX, TS, TSX, JSON, JSONC, Markdown), dependensi language-textmate dan oniguruma-native 0.24.7; latar #0B0C0F. Semantic highlighting menyusul di T5. `Syntax.kt` lolos cek tipe terhadap sumber sora-editor. Pemuatan grammar belum diuji saat jalan; belum di-build.
+- Pengguna melaporkan T3 warna sintaks sudah dites dan aman. T3 dicentang; uji tutup tab dan rename/delete file terbuka belum dilaporkan khusus.
+- T4 bagian 1 (belum di-build, belum diuji): `Terminal.kt` satu sesi bash, baris tombol, tombol terminal menggantikan "Uji Node". terminal-emulator + terminal-view Termux v0.118.3 (Apache 2.0) disalin ke `app/` (bukan modul `terminal/` seperti di DESIGN), dibangun dengan ndkBuild, hanya arm64-v8a. Sesi tidak dijaga foreground service, bisa dimatikan Android saat di latar belakang. Kode Kotlin/Java diperiksa tipe; build native dan resource belum diuji.

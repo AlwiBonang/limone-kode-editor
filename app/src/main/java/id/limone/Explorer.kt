@@ -53,6 +53,7 @@ class Explorer(
 
     private val prefs = activity.getSharedPreferences("explorer", Context.MODE_PRIVATE)
     private var root = home
+    val workspaceDir: File get() = root
     private val workspace by lazy { text("", 13f) }
 
     private val expanded = mutableSetOf<String>()

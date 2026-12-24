@@ -15,6 +15,13 @@ android {
         targetSdk = 28
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Hanya HP ARM64 (PRD)
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    // Pustaka native terminal (PTY)
+    externalNativeBuild {
+        ndkBuild { path = file("src/main/jni/Android.mk") }
     }
 
     signingConfigs {
@@ -48,6 +55,8 @@ android {
 
 dependencies {
     implementation("io.github.rosemoe:editor:0.24.7")
+    // Dipakai sumber terminal Termux
+    implementation("androidx.annotation:annotation:1.9.1")
     implementation("io.github.rosemoe:language-textmate:0.24.7")
     // Mesin regex yang sama dengan VS Code
     implementation("io.github.rosemoe:oniguruma-native:0.24.7")

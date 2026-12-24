@@ -60,6 +60,8 @@ class MainActivity : Activity() {
     private val tabs = mutableListOf<Tab>()
     private var active: Tab? = null
     private var pending: Intent? = null
+    private lateinit var terminalBootstrap: Bootstrap
+    private lateinit var terminal: Terminal
     private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,9 +99,12 @@ class MainActivity : Activity() {
             contentDescription = "Buka cepat"
             setOnClickListener { explorer.quickOpen() }
         }
-        testButton = label("Uji Node", 14f).apply {
-            setTextColor(Color.parseColor("#ABCDF9"))
-            setOnClickListener { testNode() }
+        testButton = label("\uEA85", 20f).apply {
+            typeface = codicon
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Terminal"
+            setOnClickListener { openTerminal() }
         }
         val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
@@ -108,7 +113,7 @@ class MainActivity : Activity() {
             addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             addView(quickButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
-            addView(testButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(testButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
         }
 
         editor = CodeEditor(this).apply {
@@ -163,8 +168,11 @@ class MainActivity : Activity() {
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
         }
         drawer = buildDrawer(codicon)
+        terminalBootstrap = Bootstrap(applicationContext)
+        terminal = Terminal(this, terminalBootstrap, codicon, mono)
         setContentView(FrameLayout(this).apply {
             addView(main)
+            addView(terminal)
             addView(drawer)
         })
         if (savedInstanceState == null) openIncoming(intent)
@@ -172,7 +180,8 @@ class MainActivity : Activity() {
 
     /** Ctrl+P dari keyboard fisik. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_P && event.isCtrlPressed) {
+        // Di terminal, Ctrl+P milik bash
+        if (terminal.visibility != View.VISIBLE && event.keyCode == KeyEvent.KEYCODE_P && event.isCtrlPressed) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) explorer.quickOpen()
             return true
         }
@@ -353,6 +362,7 @@ class MainActivity : Activity() {
     }
 
     private fun openFile(file: File) {
+        terminal.hide()
         tabs.find { it.file == file }?.let {
             show(it)
             showDrawer(false)
@@ -503,33 +513,31 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             drawer.visibility == View.VISIBLE -> showDrawer(false)
+            terminal.visibility == View.VISIBLE -> terminal.hide()
             logScroll.visibility == View.VISIBLE -> logScroll.visibility = View.GONE
             else -> super.onBackPressed()
         }
     }
 
-    private fun testNode() {
+    /** Membuka terminal; bootstrap dipasang dulu bila belum ada. */
+    private fun openTerminal() {
+        val bootstrap = terminalBootstrap
+        if (bootstrap.installed) {
+            logScroll.visibility = View.GONE
+            terminal.show(explorer.workspaceDir)
+            return
+        }
         testButton.isEnabled = false
         logView.text = ""
         logScroll.visibility = View.VISIBLE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         thread {
-            try {
-                val bootstrap = Bootstrap(applicationContext)
-                bootstrap.install(::log)
-                val code = bootstrap.shell(
-                    "echo \"node \$(node -v)\"; echo \"npm \$(npm -v)\"; git --version; " +
-                        "node -e 'console.log(process.platform, process.arch)'",
-                    ::log
-                )
-                log("Selesai, kode keluar $code")
-            } catch (e: Exception) {
-                log("GAGAL: $e")
-            } finally {
-                runOnUiThread {
-                    testButton.isEnabled = true
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
+            val result = runCatching { bootstrap.install(::log) }
+            runOnUiThread {
+                testButton.isEnabled = true
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                result.onSuccess { if (bootstrap.installed) openTerminal() else log("GAGAL: bootstrap tidak lengkap") }
+                    .onFailure { log("GAGAL: $it") }
             }
         }
     }
@@ -556,6 +564,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         editor.removeCallbacks(checkDirty)
         editor.release()
+        terminal.close()
         super.onDestroy()
     }
 

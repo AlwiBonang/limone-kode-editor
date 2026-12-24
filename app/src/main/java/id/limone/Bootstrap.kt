@@ -12,7 +12,34 @@ import java.util.zip.ZipInputStream
 class Bootstrap(private val context: Context) {
 
     private val prefix = File(context.filesDir, "usr")
-    private val home = File(context.filesDir, "home")
+    val home = File(context.filesDir, "home")
+    val bash: String get() = File(prefix, "bin/bash").path
+
+    /** Lingkungan untuk sesi terminal interaktif. */
+    fun terminalEnvironment(): Array<String> {
+        home.mkdirs()
+        File(prefix, "tmp").mkdirs()
+        val env = HashMap(System.getenv())
+        env.putAll(prefixEnvironment())
+        env["HOME"] = home.path
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        return env.map { "${it.key}=${it.value}" }.toTypedArray()
+    }
+
+    private fun prefixEnvironment(): Map<String, String> {
+        val env = mutableMapOf(
+            "PREFIX" to prefix.path,
+            "TMPDIR" to File(prefix, "tmp").path,
+            "PATH" to File(prefix, "bin").path,
+            "LANG" to "en_US.UTF-8"
+        )
+        listOf("lib/libtermux-exec-ld-preload.so", "lib/libtermux-exec.so")
+            .map { File(prefix, it) }
+            .firstOrNull { it.exists() }
+            ?.let { env["LD_PRELOAD"] = it.path }
+        return env
+    }
 
     val installed: Boolean
         get() = File(prefix, "bin/node").exists() && File(prefix, "bin/bash").exists()
@@ -116,16 +143,7 @@ class Bootstrap(private val context: Context) {
         builder.environment().apply {
             put("HOME", home.path)
             // Hanya untuk program bootstrap, bukan shell sistem
-            if (command[0].startsWith(prefix.path)) {
-                put("PREFIX", prefix.path)
-                put("TMPDIR", File(prefix, "tmp").path)
-                put("PATH", File(prefix, "bin").path)
-                put("LANG", "en_US.UTF-8")
-                listOf("lib/libtermux-exec-ld-preload.so", "lib/libtermux-exec.so")
-                    .map { File(prefix, it) }
-                    .firstOrNull { it.exists() }
-                    ?.let { put("LD_PRELOAD", it.path) }
-            }
+            if (command[0].startsWith(prefix.path)) putAll(prefixEnvironment())
         }
         val process = builder.start()
         process.outputStream.close()
