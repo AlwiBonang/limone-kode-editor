@@ -40,6 +40,9 @@ class CompletionPopup(
     /** Diisi Lsp untuk dokumen aktif (completionItem/resolve). */
     var resolver: ((LspItem) -> CompletableFuture<LspItem>?)? = null
 
+    /** Tinggi petunjuk parameter yang menempati ruang tepat di atas baris kursor. */
+    var reservedAbove: () -> Int = { 0 }
+
     private val rows = Rows()
     private val resolved = IdentityHashMap<LspItem, LspItem>()
     private var listHeight = 0
@@ -83,6 +86,7 @@ class CompletionPopup(
 
     fun reset() {
         resolver = null
+        reservedAbove = { 0 }
         resolved.clear()
         shown = null
         hide()
@@ -123,7 +127,7 @@ class CompletionPopup(
     private fun place(width: Int) {
         val row = dp(ROW)
         val bottom = cursorBottom()
-        val top = bottom - code.rowHeight
+        val top = bottom - code.rowHeight - reservedAbove()
         val below = code.height - bottom
         val count = rows.count
         val needed = row * (if (count == 0) ROWS else minOf(count, ROWS)) + panelHeight + border()

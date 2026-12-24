@@ -16,6 +16,7 @@ import io.github.rosemoe.sora.lsp.editor.hover.DefaultHoverLayout
 import io.github.rosemoe.sora.lsp.editor.hover.HoverLayout
 import io.github.rosemoe.sora.lsp.editor.signature.SignatureHelpLayout
 import io.github.rosemoe.sora.lsp.editor.signature.SignatureHelpWindow
+import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import org.eclipse.lsp4j.SignatureHelp
 import kotlin.math.min
@@ -74,7 +75,7 @@ class HintSignatureLayout : SignatureHelpLayout {
                 super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
             }
         }
-        hint.textSize = 12f
+        hint.textSize = 12.5f
         hint.maxLines = 3
         val density = inflater.context.resources.displayMetrics.density
         val side = (6 * density).toInt()
@@ -124,6 +125,9 @@ class HintSignatureLayout : SignatureHelpLayout {
         val x = editor.measureTextRegionOffset().toInt().coerceIn(0, (editor.width - window.width).coerceAtLeast(0))
         val y = editor.getCharOffsetY(cursor.line, cursor.column) - editor.rowHeight - window.height
         if (y >= 0) window.setLocationAbsolutely(x, y.toInt())
+        // Popup saran yang berada di atas baris digeser supaya tidak menutupi petunjuk ini
+        val completion = editor.getComponent(EditorAutoCompletion::class.java)
+        if (completion.isShowing) completion.updateCompletionWindowPosition(false)
     }
 
     override fun onTextSizeChanged(oldSize: Float, newSize: Float) = Unit

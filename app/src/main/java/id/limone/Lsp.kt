@@ -89,6 +89,7 @@ class Lsp(
         editor.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> completions.onEdit(event) }
         // Popup info hanya untuk ketukan atau tekan lama, bukan saat mengetik
         editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
+            document?.let(::decorate)
             document?.hoverWindow?.setEnabled(
                 event.cause == SelectionChangeEvent.CAUSE_TAP || event.cause == SelectionChangeEvent.CAUSE_LONG_PRESS
             )
@@ -184,16 +185,33 @@ class Lsp(
         // Di sora 0.24.7 garis error hanya digambar bila inlay hint aktif
         next.isEnableInlayHint = true
         next.editor = editor
-        next.hoverWindow?.layout = SmallHoverLayout()
-        next.hoverWindow?.setEnabled(false)
-        next.signatureHelpWindow?.layout = HintSignatureLayout()
+        popup.reservedAbove = { next.signatureHelpWindow?.takeIf { it.isShowing }?.height ?: 0 }
         // Harus setelah editor dipasang: baru saat itu LspLanguage menjadi bahasa editor
         (editor.editorLanguage as? LspLanguage)?.completionItemProvider =
             CompletionItemProvider { item, events, _ -> LimoneItem(item, events, completions.prefixFor(item)) }
         popup.resolver = { next.requestManager.resolveCompletionItem(it) }
         thread {
             val ok = runCatching { next.connectBlocking(false) }.getOrDefault(false)
-            if (!ok) activity.runOnUiThread { if (document === next) toast("IntelliSense tidak tersambung") }
+            activity.runOnUiThread {
+                if (document !== next) return@runOnUiThread
+                if (ok) decorate(next) else toast("IntelliSense tidak tersambung")
+            }
+        }
+    }
+
+    /**
+     * Memasang tampilan popup buatan sendiri. sora membuat jendela baru setelah server tersambung,
+     * jadi ini diperiksa ulang, bukan dipasang sekali saat editor diberikan.
+     */
+    private fun decorate(document: LspEditor) {
+        document.hoverWindow?.let {
+            if (it.layout !is SmallHoverLayout) {
+                it.layout = SmallHoverLayout()
+                it.setEnabled(false)
+            }
+        }
+        document.signatureHelpWindow?.let {
+            if (it.layout !is HintSignatureLayout) it.layout = HintSignatureLayout()
         }
     }
 
