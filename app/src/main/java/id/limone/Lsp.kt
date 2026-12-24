@@ -186,7 +186,7 @@ class Lsp(
         next.editor = editor
         next.hoverWindow?.layout = SmallHoverLayout()
         next.hoverWindow?.setEnabled(false)
-        next.signatureHelpWindow?.layout = SmallSignatureLayout()
+        next.signatureHelpWindow?.layout = HintSignatureLayout()
         // Harus setelah editor dipasang: baru saat itu LspLanguage menjadi bahasa editor
         (editor.editorLanguage as? LspLanguage)?.completionItemProvider =
             CompletionItemProvider { item, events, _ -> LimoneItem(item, events, completions.prefixFor(item)) }

@@ -1,6 +1,12 @@
 package id.limone
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -8,11 +14,13 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import io.github.rosemoe.sora.lsp.editor.hover.DefaultHoverLayout
 import io.github.rosemoe.sora.lsp.editor.hover.HoverLayout
-import io.github.rosemoe.sora.lsp.editor.signature.DefaultSignatureHelpLayout
 import io.github.rosemoe.sora.lsp.editor.signature.SignatureHelpLayout
+import io.github.rosemoe.sora.lsp.editor.signature.SignatureHelpWindow
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import org.eclipse.lsp4j.SignatureHelp
 import kotlin.math.min
 
-/** Popup info (hover) dan bantuan parameter bawaan sora, dibuat kecil. Isinya bisa digulir. */
+/** Popup info (hover) bawaan sora dibuat kecil dan bisa digulir; petunjuk parameter digambar sendiri. */
 private const val WIDTH_DP = 260
 private const val HEIGHT_DP = 96
 private const val TEXT_SP = 11.5f
@@ -48,9 +56,75 @@ class SmallHoverLayout(private val base: HoverLayout = DefaultHoverLayout()) : H
     override fun onTextSizeChanged(oldSize: Float, newSize: Float) = Unit
 }
 
-class SmallSignatureLayout(private val base: SignatureHelpLayout = DefaultSignatureHelpLayout()) :
-    SignatureHelpLayout by base {
-    override fun createView(inflater: LayoutInflater): View = small(base.createView(inflater))
+/** Petunjuk parameter: teks tipis tanpa kotak di atas baris kursor, parameter aktif ditebalkan. */
+class HintSignatureLayout : SignatureHelpLayout {
+    private lateinit var window: SignatureHelpWindow
+    private lateinit var hint: TextView
+
+    override fun attach(window: SignatureHelpWindow) {
+        this.window = window
+    }
+
+    override fun createView(inflater: LayoutInflater): View {
+        // Lebar ditentukan sendiri; batas bawaan jendela sora hanya 72% editor
+        hint = object : TextView(inflater.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val editor = window.editor
+                val width = editor.width - editor.measureTextRegionOffset().toInt().coerceIn(0, editor.width / 4)
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+            }
+        }
+        hint.textSize = 12f
+        hint.maxLines = 3
+        val density = inflater.context.resources.displayMetrics.density
+        val side = (6 * density).toInt()
+        val edge = (2 * density).toInt()
+        hint.setPadding(side, edge, side, edge)
+        return hint
+    }
+
+    override fun applyColorScheme(colorScheme: EditorColorScheme, typeface: Typeface) {
+        hint.typeface = typeface
+        hint.setTextColor(Color.parseColor("#7D828C"))
+        // Sama dengan latar editor, supaya kode di belakangnya tidak bertumpuk dengan teks
+        hint.setBackgroundColor(colorScheme.getColor(EditorColorScheme.WHOLE_BACKGROUND))
+    }
+
+    override fun renderSignatures(signatureHelp: SignatureHelp) {
+        val signatures = signatureHelp.signatures
+        if (signatures.isEmpty()) return
+        val signature = signatures[(signatureHelp.activeSignature ?: 0).coerceIn(0, signatures.lastIndex)]
+        val index = signature.activeParameter ?: signatureHelp.activeParameter ?: 0
+        val text = SpannableString(signature.label)
+        signature.parameters?.getOrNull(index)?.label?.let { label ->
+            val start: Int
+            val end: Int
+            if (label.isLeft) {
+                // Dicari setelah "(" supaya tidak cocok dengan nama fungsinya
+                start = signature.label.indexOf(label.left, signature.label.indexOf('(') + 1)
+                end = start + label.left.length
+            } else {
+                start = label.right.first
+                end = label.right.second
+            }
+            if (start >= 0 && end <= text.length && start < end) {
+                text.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan(Color.parseColor("#E6E8EE")), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        hint.text = text
+        hint.post { place() }
+    }
+
+    /** sora menengahkan jendela di kursor; petunjuk ini dirapatkan ke area teks, tepat di atas baris. */
+    private fun place() {
+        if (!window.isShowing) return
+        val editor = window.editor
+        val cursor = editor.cursor.left()
+        val x = editor.measureTextRegionOffset().toInt().coerceIn(0, (editor.width - window.width).coerceAtLeast(0))
+        val y = editor.getCharOffsetY(cursor.line, cursor.column) - editor.rowHeight - window.height
+        if (y >= 0) window.setLocationAbsolutely(x, y.toInt())
+    }
 
     override fun onTextSizeChanged(oldSize: Float, newSize: Float) = Unit
 }
