@@ -1,0 +1,320 @@
+package id.limone
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import kotlin.concurrent.thread
+
+/** Pohon file. beforeChange menyimpan editor, afterChange menyesuaikan file yang terbuka. */
+class Explorer(
+    private val activity: Activity,
+    private val root: File,
+    private val icons: Typeface,
+    private val open: (File) -> Unit,
+    private val beforeChange: () -> Boolean,
+    private val afterChange: () -> Unit
+) : LinearLayout(activity) {
+
+    private val expanded = mutableSetOf<String>()
+    private var selected: String? = null
+    private var clip: File? = null
+    private var cut = false
+    private var order = 0
+    private var showHidden = true
+    private var query = ""
+    private var searchId = 0
+    private val tree = LinearLayout(activity).apply { orientation = VERTICAL }
+
+    init {
+        orientation = VERTICAL
+        val header = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("Explorer", 18f).apply { typeface = Typeface.DEFAULT_BOLD }, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(button("\uEA7F") { create(root, false) })
+            addView(button("\uEA80") { create(root, true) })
+            addView(button("\uEB37") { refresh() })
+            addView(button("\uEA7C") { options() })
+        }
+        addView(header, LayoutParams(MATCH_PARENT, dp(48)))
+        val search = EditText(activity).apply {
+            hint = "Cari file atau folder..."
+            textSize = 14f
+            setTextColor(Color.parseColor("#E6E8EE"))
+            setHintTextColor(Color.parseColor("#8A8F9C"))
+            setSingleLine(true)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    query = s.toString().trim()
+                    refresh()
+                }
+            })
+        }
+        addView(search, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // Geser mendatar dan tegak; baris selebar isi terpanjang
+        val wide = HorizontalScrollView(activity).apply {
+            isFillViewport = true
+            addView(tree)
+        }
+        addView(ScrollView(activity).apply { addView(wide) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        refresh()
+    }
+
+    fun refresh() {
+        searchId++
+        tree.removeAllViews()
+        if (query.isNotEmpty()) return search(searchId, query)
+        addChildren(root, 0)
+        if (tree.childCount == 0) tree.addView(text("Folder kosong", 13f))
+    }
+
+    private fun addChildren(dir: File, depth: Int) {
+        val files = dir.listFiles() ?: return toast("Tidak bisa membaca ${dir.name}")
+        sort(files.filter { showHidden || !it.name.startsWith(".") }).forEach { file ->
+            val isOpen = file.path in expanded
+            tree.addView(row(file, depth, isOpen), LayoutParams(MATCH_PARENT, dp(36)))
+            if (file.isDirectory && isOpen) addChildren(file, depth + 1)
+        }
+    }
+
+    private fun sort(files: List<File>): List<File> {
+        val byName = compareBy<File> { it.name.lowercase() }
+        val chosen = when (order) {
+            1 -> compareBy<File> { it.extension.lowercase() }.then(byName)
+            2 -> compareByDescending<File> { it.length() }.then(byName)
+            3 -> compareByDescending<File> { it.lastModified() }.then(byName)
+            else -> byName
+        }
+        return files.sortedWith(compareBy<File> { !it.isDirectory }.then(chosen))
+    }
+
+    /** Cari nama di latar belakang; node_modules dan .git dilewati, maksimal 200 hasil. */
+    private fun search(id: Int, text: String) {
+        val hidden = showHidden
+        thread {
+            val found = root.walkTopDown()
+                .onEnter { it == root || (it.name != "node_modules" && it.name != ".git" && !isLink(it) && (hidden || !it.name.startsWith("."))) }
+                .filter { it != root && it.name.contains(text, ignoreCase = true) && (hidden || !it.name.startsWith(".")) }
+                .take(200)
+                .toList()
+            activity.runOnUiThread {
+                if (id != searchId) return@runOnUiThread
+                tree.removeAllViews()
+                if (found.isEmpty()) tree.addView(text("Tidak ditemukan", 13f))
+                found.forEach { tree.addView(result(it), LayoutParams(MATCH_PARENT, dp(36))) }
+            }
+        }
+    }
+
+    private fun result(file: File) = text(file.relativeTo(root).path + if (file.isDirectory) "/" else "", 14f).apply {
+        setSingleLine(true)
+        setOnClickListener {
+            selected = file.path
+            if (file.isDirectory) toast("Kosongkan pencarian untuk melihat folder di pohon") else open(file)
+            var parent: File? = if (file.isDirectory) file else file.parentFile
+            while (parent != null && parent != root) {
+                expanded.add(parent.path)
+                parent = parent.parentFile
+            }
+        }
+        setOnLongClickListener { menu(file); true }
+    }
+
+    private fun options() {
+        val items = arrayOf(
+            "Urutkan: Nama", "Urutkan: Tipe", "Urutkan: Ukuran", "Urutkan: Terakhir diubah",
+            if (showHidden) "Sembunyikan file tersembunyi" else "Tampilkan file tersembunyi",
+            "Tutup semua folder",
+            "Paste di folder utama"
+        ).also { it[order] = "\u2713 " + it[order] }
+        AlertDialog.Builder(activity).setItems(items) { _, i ->
+            when (i) {
+                in 0..3 -> order = i
+                4 -> showHidden = !showHidden
+                5 -> expanded.clear()
+                else -> paste(root)
+            }
+            refresh()
+        }.show()
+    }
+
+    private fun row(file: File, depth: Int, isOpen: Boolean) = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
+        if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
+        val chevron = if (!file.isDirectory) "" else if (isOpen) "\uEAB4" else "\uEAB6"
+        addView(icon(chevron), LayoutParams(dp(22), MATCH_PARENT))
+        if (file.isDirectory) {
+            addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
+        } else {
+            addView(icon("\uEA7B"), LayoutParams(dp(20), MATCH_PARENT))
+        }
+        addView(text(file.name, 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        setOnClickListener {
+            selected = file.path
+            if (file.isDirectory) {
+                if (!expanded.remove(file.path)) expanded.add(file.path)
+            } else {
+                open(file)
+            }
+            refresh()
+        }
+        setOnLongClickListener { menu(file); true }
+    }
+
+    private fun menu(file: File) {
+        val items = mutableListOf("Rename", "Copy", "Cut", "Delete")
+        if (file.isDirectory) {
+            items.addAll(0, listOf("New File", "New Folder"))
+            if (clip != null) items.add("Paste")
+        }
+        AlertDialog.Builder(activity).setTitle(file.name)
+            .setItems(items.toTypedArray()) { _, i ->
+                when (items[i]) {
+                    "New File" -> create(file, false)
+                    "New Folder" -> create(file, true)
+                    "Rename" -> rename(file)
+                    "Delete" -> confirmDelete(file)
+                    "Copy", "Cut" -> {
+                        clip = file
+                        cut = items[i] == "Cut"
+                        toast("Tekan lama folder tujuan lalu Paste, atau pakai menu opsi")
+                    }
+                    "Paste" -> paste(file)
+                }
+            }.show()
+    }
+
+    private fun create(dir: File, folder: Boolean) = ask(if (folder) "New Folder" else "New File", "") { name ->
+        val target = File(dir, name)
+        val ok = !target.exists() && runCatching { if (folder) target.mkdir() else target.createNewFile() }.getOrDefault(false)
+        if (!ok) toast("Gagal membuat $name")
+        expanded.add(dir.path)
+        refresh()
+    }
+
+    private fun rename(file: File) = ask("Rename", file.name) { name ->
+        val target = File(file.parentFile, name)
+        if (!beforeChange()) return@ask
+        // renameTo menimpa file yang sudah ada, jadi diperiksa dulu
+        if (target.exists() || !file.renameTo(target)) toast("Gagal mengganti nama")
+        afterChange()
+        refresh()
+    }
+
+    private fun paste(dir: File) {
+        val source = clip ?: return toast("Belum ada yang disalin")
+        val move = cut
+        if (!Files.exists(source.toPath(), LinkOption.NOFOLLOW_LINKS)) return toast("Sumber sudah tidak ada")
+        if (!isLink(source) && source.isDirectory &&
+            (dir.canonicalPath + File.separator).startsWith(source.canonicalPath + File.separator)
+        ) return toast("Folder tidak bisa ditempel ke dalam dirinya sendiri")
+        if (move && source.parentFile == dir) return
+        // Tidak pernah menimpa: nama yang bentrok diberi akhiran
+        var target = File(dir, source.name)
+        var n = 1
+        while (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            val ext = if (source.isDirectory || source.name.lastIndexOf('.') <= 0) "" else "." + source.extension
+            target = File(dir, source.name.removeSuffix(ext) + " (${n++})" + ext)
+        }
+        if (!beforeChange()) return
+        if (move) clip = null
+        thread {
+            val ok = runCatching {
+                if (move) Files.move(source.toPath(), target.toPath()) else copy(source, target)
+            }.isSuccess
+            activity.runOnUiThread {
+                if (!ok) toast("Gagal menempel ${source.name}")
+                expanded.add(dir.path)
+                afterChange()
+                refresh()
+            }
+        }
+    }
+
+    /** Symlink disalin sebagai tautan, tidak diikuti. */
+    private fun copy(source: File, target: File) {
+        Files.copy(source.toPath(), target.toPath(), LinkOption.NOFOLLOW_LINKS, StandardCopyOption.COPY_ATTRIBUTES)
+        if (!isLink(source) && source.isDirectory) {
+            val children = source.listFiles() ?: error("Tidak bisa membaca ${source.name}")
+            children.forEach { copy(it, File(target, it.name)) }
+        }
+    }
+
+    private fun isLink(file: File) = Files.isSymbolicLink(file.toPath())
+
+    private fun confirmDelete(file: File) {
+        AlertDialog.Builder(activity).setTitle("Hapus ${file.name}?")
+            .setMessage("Tindakan ini tidak bisa dibatalkan.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Delete") { _, _ ->
+                if (!delete(file)) toast("Sebagian gagal dihapus")
+                afterChange()
+                refresh()
+            }.show()
+    }
+
+    /** Symlink dihapus sebagai tautan saja, isi tujuannya tidak disentuh. */
+    private fun delete(file: File): Boolean {
+        if (!Files.isSymbolicLink(file.toPath()) && file.isDirectory) {
+            file.listFiles()?.forEach { delete(it) }
+        }
+        return file.delete()
+    }
+
+    private fun ask(title: String, initial: String, done: (String) -> Unit) {
+        val input = EditText(activity).apply {
+            setText(initial)
+            isSingleLine = true
+        }
+        AlertDialog.Builder(activity).setTitle(title).setView(input)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("OK") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty() || name == "." || name == ".." || '/' in name) toast("Nama tidak sah") else done(name)
+            }.show()
+    }
+
+    private fun text(value: String, size: Float) = TextView(activity).apply {
+        text = value
+        textSize = size
+        setTextColor(Color.parseColor("#E6E8EE"))
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), 0, dp(8), 0)
+    }
+
+    private fun icon(glyph: String) = text(glyph, 16f).apply {
+        typeface = icons
+        gravity = Gravity.CENTER
+        setPadding(0, 0, 0, 0)
+    }
+
+    private fun button(glyph: String, action: () -> Unit) = icon(glyph).apply {
+        textSize = 20f
+        layoutParams = LayoutParams(dp(40), MATCH_PARENT)
+        setOnClickListener { action() }
+    }
+
+    private fun toast(message: String) = Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}

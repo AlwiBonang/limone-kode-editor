@@ -27,8 +27,9 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
-1. Minta `PRD.md`, `DESIGN.md`, `docs/referensi/` dari pengguna (tidak ada di ZIP yang dikirim).
-2. Kerjakan T2: top bar, drawer, activity bar, codicon, Explorer.
+1. Push, tunggu `Build APK`; perbaiki bila gagal (kode T2 belum pernah di-build).
+2. Uji di HP: drawer, buat/rename/hapus, buka file, geser tree, tombol kembali, urutkan, sembunyikan file, cari, Copy/Cut/Paste.
+3. Sisa T2: mode List/Grid/Compact/Tree, ikon/ukuran/tanggal/Compact Folders, pemilih Workspace dan akses `/sdcard`, Ctrl+P, breadcrumb, Favorit, Outline, Recent Files, sisa menu (Buka di Tab Baru, Buka dengan, Reveal in Storage, Properties), titik penanda, geser dari activity bar untuk menutup drawer.
 
 ## Belum pasti
 - Posisi activity bar: pengguna menyebut "sebelah kanan", foto acuan menunjukkan di kiri. Dipakai kiri sampai pengguna memutuskan lain.
@@ -52,3 +53,5 @@
 - Uji di HP (tangkapan layar pengguna): bootstrap terpasang, node v24.24.0, npm 12.2.3, git 2.98.0, android arm64, kode keluar 0. Skrip second-stage menampilkan `line 290: [: =: unary operator expected` tetapi tetap melapor berhasil; belum diselidiki.
 - Aturan baru dari pengguna: setiap perubahan dan rencana selalu dicatat di `POINT.md`.
 - Aturan baru dari pengguna: setelah tugas selesai, kirim ZIP seluruh file. ZIP `limone-tahap1_1.zip` belum memuat `codicon.ttf` dan catatan hasil uji; keduanya digabungkan ke ZIP kiriman.
+- T2 bagian inti (belum di-build, belum diuji): drawer, activity bar, `Explorer.kt` (tree di folder home aplikasi, geser dua arah, New File/Folder, Rename, Delete dengan konfirmasi), buka file UTF-8 maks 1 MB, simpan otomatis saat ganti file atau keluar (sementara, sampai T3).
+- T2 lanjutan (`Explorer.kt`; belum di-build, belum diuji): urutkan (nama/tipe/ukuran/terakhir diubah), tampil/sembunyikan file tersembunyi, tutup semua folder, cari nama file/folder (lewati `node_modules` dan `.git`, maks 200), Copy/Cut/Paste tanpa menimpa. Diperiksa tipe dengan kotlinc 2.2.20 + android.jar API 23 + stub sora-editor (API baru disesuaikan di salinan sementara); ini bukan pengganti build.
