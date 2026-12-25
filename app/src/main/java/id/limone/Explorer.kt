@@ -83,10 +83,14 @@ class Explorer(
         orientation = VERTICAL
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text("Explorer", 18f).apply { typeface = Typeface.DEFAULT_BOLD }, LayoutParams(0, MATCH_PARENT, 1f))
-            addView(button("\uEA7F") { create(target, false) })
-            addView(button("\uEA80") { create(target, true) })
+            addView(text("Explorer  \u2304", 18f).apply { typeface = Typeface.DEFAULT_BOLD }, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(button("\uEA60") {
+                AlertDialog.Builder(activity).setItems(arrayOf("File baru", "Folder baru")) { _, which ->
+                    create(target, which == 1)
+                }.show()
+            })
             addView(button("\uEB37") { refresh() })
+            addView(button("\uEB86") { options() })
             addView(button("\uEA7C") { options() })
         }
         addView(header, LayoutParams(MATCH_PARENT, dp(48)))
@@ -211,8 +215,7 @@ class Explorer(
 
     private fun renderRecent() {
         recentList.removeAllViews()
-        val chevron = if (showRecent) "\u25BE" else "\u25B8"
-        recentList.addView(text("$chevron Recent Files", 13f).apply {
+        recentList.addView(section("\uEA82", "Recent Files", showRecent).apply {
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showRecent = !showRecent
@@ -252,8 +255,8 @@ class Explorer(
 
     private fun renderFavorites() {
         favoriteList.removeAllViews()
-        val chevron = if (showFavorites) "\u25BE" else "\u25B8"
-        favoriteList.addView(text("$chevron Favorit", 13f).apply {
+        if (favorites().isEmpty()) return
+        favoriteList.addView(section("\uEB59", "Favorit", showFavorites).apply {
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showFavorites = !showFavorites
@@ -819,6 +822,18 @@ class Explorer(
         setTextColor(Color.parseColor("#E6E8EE"))
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(8), 0)
+    }
+
+    /** Baris bagian bawah: garis pemisah, ikon, judul, dan panah. */
+    fun section(glyph: String, title: String, open: Boolean) = LinearLayout(activity).apply {
+        orientation = VERTICAL
+        addView(View(activity).apply { setBackgroundColor(Color.parseColor("#242833")) }, LayoutParams(MATCH_PARENT, 1))
+        addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon(glyph), LayoutParams(dp(40), MATCH_PARENT))
+            addView(text(title, 14f), LayoutParams(0, MATCH_PARENT, 1f))
+            addView(icon(if (open) "\uEAB4" else "\uEAB6"), LayoutParams(dp(40), MATCH_PARENT))
+        }, LayoutParams(MATCH_PARENT, dp(44)))
     }
 
     private fun pill(color: String, radius: Int) = LinearLayout(activity).apply {

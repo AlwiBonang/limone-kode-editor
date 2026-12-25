@@ -1,5 +1,9 @@
 package id.limone
 
+import android.os.Build
+import android.widget.PopupMenu
+import android.text.style.TypefaceSpan
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.graphics.drawable.ColorDrawable
@@ -94,49 +98,11 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(tabBar)
         }
-        val saveButton = label("\uEB4B", 20f).apply {
-            typeface = codicon
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Simpan"
-            setOnClickListener {
-                val tab = active
-                if (tab == null) toast("Belum ada file terbuka")
-                else if (Prefs.flag(context, "formatOnSave") && editor.editorLanguage is LspLanguage &&
-                    editor.formatCodeAsync()
-                ) saveAfterFormat(tab)
-                else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
-            }
-        }
-        val quickButton = label("\uEA6D", 20f).apply {
-            typeface = codicon
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Buka cepat"
-            setOnClickListener { explorer.quickOpen() }
-        }
-        val formatButton = label("\uEBCF", 20f).apply {
-            typeface = codicon
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Format dokumen"
-            setOnClickListener {
-                // Hanya server bahasa yang bisa memformat; tanpa itu formatter sora tidak melakukan apa-apa
-                when {
-                    active == null -> toast("Belum ada file terbuka")
-                    editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
-                    !editor.formatCodeAsync() -> toast("Format masih berjalan")
-                }
-            }
-        }
         val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
             gravity = Gravity.CENTER_VERTICAL
             addView(menu, LinearLayout.LayoutParams(dp(52), MATCH_PARENT))
             addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            addView(quickButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
-            addView(formatButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
-            addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
         }
 
         editor = CodeEditor(this).apply {
@@ -159,7 +125,7 @@ class MainActivity : Activity() {
         }
         keys = buildKeys()
         crumbs = label("", 12f).apply {
-            setBackgroundColor(PANEL)
+            setBackgroundColor(Color.parseColor("#0B0C0F"))
             setTextColor(Color.parseColor("#8A8F9C"))
             isSingleLine = true
             // Bila terlalu panjang, bagian depan yang dipotong supaya nama file tetap terlihat
@@ -192,7 +158,7 @@ class MainActivity : Activity() {
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(28)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(buildStatus(), LinearLayout.LayoutParams(MATCH_PARENT, dp(32)))
+            addView(buildStatus(), LinearLayout.LayoutParams(MATCH_PARENT, dp(26)))
             addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(88)))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
         }
@@ -203,15 +169,15 @@ class MainActivity : Activity() {
             runOnUiThread { logScroll.visibility = View.VISIBLE }
             log(line)
         }
-        outline = Outline(this, { done ->
+        outline = Outline(this, load = { done ->
             val tab = active
             if (tab == null) done(Result.failure(IllegalStateException("Belum ada file terbuka")))
             else lsp.symbols(tab.file, done)
-        }) { symbol ->
+        }, row = { open -> explorer.section("\uEB86", "Outline", open) }, jump = { symbol ->
             val line = symbol.line.coerceIn(0, editor.text.lineCount - 1)
             editor.setSelection(line, symbol.column.coerceIn(0, editor.text.getColumnCount(line)))
             showDrawer(false)
-        }
+        })
         // Di atas Recent Files, seperti di acuan
         explorer.addView(outline, explorer.childCount - 1)
         settings = SettingsPage(this, ::applyEditorPrefs, ::restartServer, lsp::servers) { name ->
@@ -219,6 +185,10 @@ class MainActivity : Activity() {
             lsp.install(name, explorer.workspaceDir)
         }
         applyEditorPrefs()
+        // Gutter menyatu dengan editor dan tanpa garis pemisah, seperti di acuan
+        editor.colorScheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0B0C0F"))
+        editor.colorScheme.setColor(EditorColorScheme.LINE_DIVIDER, Color.TRANSPARENT)
+        editor.colorScheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#555B66"))
         setContentView(FrameLayout(this).apply {
             addView(main)
             addView(terminal)
@@ -257,6 +227,7 @@ class MainActivity : Activity() {
                 rows.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             }
             val button = label(value, 15f).apply {
+                typeface = editor.typefaceText
                 gravity = Gravity.CENTER
                 contentDescription = hint
                 setPadding(0, 0, 0, 0)
@@ -295,9 +266,6 @@ class MainActivity : Activity() {
             addView(problems, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(position, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(item("\uEAE2", "Undo") { editor.undo() })
-            addView(item("\uEBB0", "Redo") { editor.redo() })
-            addView(item("\uEA73", "Rename symbol") { renameSymbol() })
             addView(testButton)
         }
         val found = ArrayList<DiagnosticRegion>()
@@ -308,7 +276,11 @@ class MainActivity : Activity() {
                 if (tab != null) editor.diagnostics?.queryInRegion(found, 0, editor.text.length)
                 val errors = found.count { it.severity == DiagnosticRegion.SEVERITY_ERROR }
                 val warnings = found.count { it.severity == DiagnosticRegion.SEVERITY_WARNING }
-                problems.text = "\u2297 $errors   \u26A0 $warnings"
+                problems.text = SpannableStringBuilder("\uEA87 $errors   \uEA6C $warnings").apply {
+                    listOf(indexOf("\uEA87"), indexOf("\uEA6C")).forEach {
+                        if (Build.VERSION.SDK_INT >= 28) setSpan(TypefaceSpan(icons), it, it + 1, 0)
+                    }
+                }
                 position.text = if (tab == null) "" else
                     "Ln ${editor.cursor.leftLine + 1}, Col ${editor.cursor.leftColumn + 1}  ${tab.file.extension.uppercase()}"
                 bar.postDelayed(this, 500)
@@ -681,6 +653,27 @@ class MainActivity : Activity() {
         crumbs.text = text.append(file.name)
     }
 
+    private fun tabMenu(anchor: View, tab: Tab) {
+        val menu = PopupMenu(this, anchor)
+        listOf("Simpan", "Format dokumen", "Rename simbol", "Undo", "Redo").forEach { menu.menu.add(it) }
+        menu.setOnMenuItemClickListener {
+            when (it.title.toString()) {
+                "Simpan" -> if (Prefs.flag(this, "formatOnSave") && editor.editorLanguage is LspLanguage &&
+                    editor.formatCodeAsync()
+                ) saveAfterFormat(tab) else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
+                "Format dokumen" -> when {
+                    editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
+                    !editor.formatCodeAsync() -> toast("Format masih berjalan")
+                }
+                "Rename simbol" -> renameSymbol()
+                "Undo" -> editor.undo()
+                else -> editor.redo()
+            }
+            true
+        }
+        menu.show()
+    }
+
     private fun renderTabs() {
         renderCrumbs()
         tabBar.removeAllViews()
@@ -716,7 +709,8 @@ class MainActivity : Activity() {
                     contentDescription = "Tutup $name"
                     setOnClickListener { close(tab) }
                 }, LinearLayout.LayoutParams(dp(32), MATCH_PARENT))
-                setOnClickListener { show(tab) }
+                // Acuan tidak punya tombol di bar atas: aksi file ada di tab aktif
+                setOnClickListener { if (tab === active) tabMenu(it, tab) else show(tab) }
             }
             tabBar.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             if (tab === active) item.post {

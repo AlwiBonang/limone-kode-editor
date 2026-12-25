@@ -2,7 +2,6 @@ package id.limone
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -12,13 +11,14 @@ import android.widget.TextView
 class Outline(
     context: Context,
     private val load: ((Result<List<Symbol>>) -> Unit) -> Unit,
-    private val jump: (Symbol) -> Unit
+    private val jump: (Symbol) -> Unit,
+    private val row: (Boolean) -> View
 ) : LinearLayout(context) {
     class Symbol(val name: String, val depth: Int, val line: Int, val column: Int)
 
     private var open = false
     private var generation = 0
-    private val header = text("\u25B8 Outline").apply { typeface = Typeface.DEFAULT_BOLD }
+    private val header = android.widget.FrameLayout(context)
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = object : ScrollView(context) {
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -30,11 +30,13 @@ class Outline(
         orientation = VERTICAL
         scroll.addView(list)
         scroll.visibility = View.GONE
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)))
+        header.addView(row(false))
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         header.setOnClickListener {
             open = !open
-            header.text = if (open) "\u25BE Outline" else "\u25B8 Outline"
+            header.removeAllViews()
+            header.addView(row(open))
             scroll.visibility = if (open) View.VISIBLE else View.GONE
             refresh()
         }
