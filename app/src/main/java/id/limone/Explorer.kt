@@ -63,7 +63,10 @@ class Explorer(
     private var cut = false
     private var order = 0
     private var showHidden = true
-    private var showInfo = prefs.getBoolean("info", false)
+    private var showSize = prefs.getBoolean("size", false)
+    private var showDate = prefs.getBoolean("date", false)
+    private var showIcons = prefs.getBoolean("icons", true)
+    private val showInfo get() = showSize || showDate
     private var compact = prefs.getBoolean("compact", true)
     private var mode = prefs.getInt("mode", TREE).coerceIn(TREE, GRID)
     // Folder yang sedang ditampilkan pada mode List dan Grid
@@ -91,7 +94,7 @@ class Explorer(
             })
             addView(button("\uEB37") { refresh() })
             addView(button("\uEB86") { options() })
-            addView(button("\uEA7C") { options() })
+            addView(button("\uEA7C") { more() })
         }
         addView(header, LayoutParams(MATCH_PARENT, dp(48)))
         workspace.setOnClickListener { chooseWorkspace() }
@@ -443,8 +446,7 @@ class Explorer(
             ellipsize = TextUtils.TruncateAt.END
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (showInfo) {
-            val detail = if (file.isDirectory) "" else Formatter.formatShortFileSize(activity, file.length()) + "\n"
-            addView(text(detail + date(file), 10f).apply {
+            addView(text(info(file).replace("  \u00B7  ", "\n"), 10f).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(0, 0, 0, 0)
                 setTextColor(Color.parseColor("#8A8F9C"))
@@ -528,44 +530,95 @@ class Explorer(
         setOnLongClickListener { menu(file); true }
     }
 
+    /** Panel "Opsi Tampilan": isi, urutan, dan nama sama dengan docs/referensi/explorer.png. */
     private fun options() {
-        val items = arrayOf(
-            "Urutkan: Nama", "Urutkan: Tipe", "Urutkan: Ukuran", "Urutkan: Terakhir diubah",
-            if (showHidden) "Sembunyikan file tersembunyi" else "Tampilkan file tersembunyi",
-            "Tutup semua folder",
-            if (flat) "Paste di folder ini" else "Paste di folder utama",
-            if (showInfo) "Sembunyikan ukuran dan tanggal" else "Tampilkan ukuran dan tanggal",
-            if (compact) "Matikan Compact Folders" else "Nyalakan Compact Folders",
-            "Tampilan: " + MODES[mode]
-        ).also { it[order] = "\u2713 " + it[order] }
-        AlertDialog.Builder(activity).setItems(items) { _, i ->
+        val dialog = AlertDialog.Builder(activity).create()
+        val list = LinearLayout(activity).apply {
+            orientation = VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(10))
+        }
+        list.addView(text("Opsi Tampilan", 15f).apply {
+            setTextColor(Color.parseColor("#A8C7FA"))
+            typeface = Typeface.DEFAULT_BOLD
+        }, LayoutParams(MATCH_PARENT, dp(38)))
+        fun group() = LinearLayout(activity).apply {
+            orientation = VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1B202B"))
+                cornerRadius = dp(8).toFloat()
+            }
+            list.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
+        fun LinearLayout.item(glyph: String, name: String, active: Boolean, box: Boolean, change: () -> Unit) {
+            val line = LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                if (active && !box) background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2B4A8B"))
+                    cornerRadius = dp(6).toFloat()
+                }
+                addView(icon(glyph), LayoutParams(dp(36), MATCH_PARENT))
+                addView(text(name, 13f), LayoutParams(0, MATCH_PARENT, 1f))
+                val mark = icon(if (active) "\uEAB2" else "")
+                if (box) mark.background = GradientDrawable().apply {
+                    cornerRadius = dp(3).toFloat()
+                    if (active) setColor(Color.parseColor("#4A72F5"))
+                    else setStroke(dp(1), Color.parseColor("#9AA0AC"))
+                }
+                addView(mark, LayoutParams(dp(17), dp(17)).apply { setMargins(dp(8), 0, dp(8), 0) })
+                setOnClickListener {
+                    dialog.dismiss()
+                    change()
+                    prefs.edit().putBoolean("size", showSize).putBoolean("date", showDate)
+                        .putBoolean("icons", showIcons).putBoolean("compact", compact).putInt("mode", mode).apply()
+                    // Folder yang sedang dipilih tetap terlihat saat ganti tampilan
+                    val current = selected?.let(::File)
+                    if (current != null && current.exists()) reveal(current) else refresh()
+                }
+            }
+            addView(line, LayoutParams(MATCH_PARENT, dp(36)))
+        }
+        fun LinearLayout.view(glyph: String, name: String, value: String) =
+            MODES.indexOf(value).let { i -> item(glyph, name, mode == i, false) { mode = i } }
+        group().apply {
+            view("\uEB17", "List (Default)", "List")
+            view("\uEAE6", "Grid", "Grid")
+            view("\uEB84", "Compact (Rapat)", "Compact")
+            view("\uEB86", "Tree (Bertingkat)", "Tree")
+        }
+        group().apply {
+            item("\uEB86", "Show File Icons", showIcons, true) { showIcons = !showIcons }
+            item("\uEAF0", "Show Hidden Files", showHidden, true) { showHidden = !showHidden }
+            item("\uEB15", "Compact Folders", compact, true) { compact = !compact }
+            item("\uEA7B", "Show File Size", showSize, true) { showSize = !showSize }
+            item("\uEAB0", "Show Modified Date", showDate, true) { showDate = !showDate }
+        }
+        present(dialog, list)
+    }
+
+    /** Tombol titik tiga: urutan dan aksi folder, yang tidak ada di panel Opsi Tampilan. */
+    private fun more() {
+        val names = listOf("Nama", "Tipe", "Ukuran", "Terakhir diubah").mapIndexed { i, name ->
+            (if (order == i) "\u2713 " else "") + "Urutkan: " + name
+        }
+        val items = names + "Tutup semua folder" + (if (flat) "Paste di folder ini" else "Paste di folder utama")
+        AlertDialog.Builder(activity).setItems(items.toTypedArray()) { _, i ->
             when (i) {
                 in 0..3 -> order = i
-                4 -> showHidden = !showHidden
-                5 -> {
+                4 -> {
                     expanded.clear()
                     folder = root
                 }
-                6 -> paste(target)
-                7 -> showInfo = !showInfo
-                8 -> compact = !compact
-                else -> chooseMode()
+                else -> paste(target)
             }
-            prefs.edit().putBoolean("info", showInfo).putBoolean("compact", compact).apply()
             refresh()
         }.show()
     }
 
-    private fun chooseMode() {
-        AlertDialog.Builder(activity).setTitle("Tampilan")
-            .setSingleChoiceItems(MODES, mode) { dialog, i ->
-                mode = i
-                prefs.edit().putInt("mode", i).apply()
-                dialog.dismiss()
-                // Folder yang sedang dipilih tetap terlihat saat ganti tampilan
-                val current = selected?.let(::File)
-                if (current != null && current.exists()) reveal(current) else refresh()
-            }.show()
+    private fun present(dialog: AlertDialog, content: View) {
+        dialog.setView(ScrollView(activity).apply { addView(content) })
+        dialog.show()
+        dialog.window?.setLayout(dp(260), WRAP_CONTENT)
     }
 
     private fun row(file: File, depth: Int, isOpen: Boolean, name: String) = LinearLayout(activity).apply {
@@ -574,7 +627,9 @@ class Explorer(
         if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
         val chevron = if (!file.isDirectory || flat) "" else if (isOpen) "\uEAB4" else "\uEAB6"
         addView(icon(chevron), LayoutParams(dp(22), MATCH_PARENT))
-        if (file.isDirectory) {
+        if (!showIcons) {
+            // Ikon disembunyikan lewat Opsi Tampilan
+        } else if (file.isDirectory) {
             addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
         } else {
             val badge = FileBadge.of(file)
@@ -613,8 +668,10 @@ class Explorer(
     }
 
     private fun info(file: File): String {
-        val date = date(file)
-        return if (file.isDirectory) date else Formatter.formatShortFileSize(activity, file.length()) + "  \u00B7  " + date
+        return listOfNotNull(
+            if (showSize && !file.isDirectory) Formatter.formatShortFileSize(activity, file.length()) else null,
+            if (showDate) date(file) else null
+        ).joinToString("  \u00B7  ")
     }
 
     private fun date(file: File) =
@@ -695,16 +752,7 @@ class Explorer(
                 }
             }, LayoutParams(MATCH_PARENT, dp(38)))
         }
-        dialog.setView(android.widget.ScrollView(activity).apply { addView(list) })
-        dialog.show()
-        dialog.window?.apply {
-            setBackgroundDrawable(GradientDrawable().apply {
-                setColor(Color.parseColor("#15191F"))
-                cornerRadius = dp(14).toFloat()
-                setStroke(1, Color.parseColor("#2A2F3A"))
-            })
-            setLayout(dp(230), WRAP_CONTENT)
-        }
+        present(dialog, list)
     }
 
     private fun openWith(file: File) {

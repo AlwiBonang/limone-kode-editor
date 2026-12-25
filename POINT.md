@@ -132,3 +132,5 @@
 - Pengguna: t5d-13 "Sudah" (lolos build dan terpasang). Ditulis: Settings > Font (JetBrains Mono, monospace sistem, impor .ttf/.otf) dan Tombol pintasan (teks, jumlah baris, sembunyikan, bawaan). Belum di-build, belum diuji. Berikutnya: menu tekan-lama Explorer.
 - Pengguna: t5d-14 "Sudah". Menu tekan-lama Explorer dibuat seperti acuan (ikon codicon, garis kelompok, Pin ke Favorit). Belum di-build, belum diuji; bentuk ikon perlu dicek di HP.
 - Build gagal di `MainActivity.kt`: urutan argumen `SettingsPage` salah. Diperbaiki dengan argumen bernama. Belum di-build ulang.
+- Build t5d-16 jalan (tangkapan layar pengguna). Dialog masih abu-abu bawaan. Ditulis: tema dialog gelap (`styles.xml`, `dialog_bg.xml`) dan panel Opsi Tampilan Explorer sesuai acuan. Belum di-build, belum diuji.
+- Pengguna menegur: panel Opsi Tampilan tidak sama dengan referensi. Ditulis ulang sesuai `explorer.png` (dua kelompok, nama dan urutan sama, Show File Icons, ukuran dan tanggal terpisah). Urutkan/aksi pindah ke tombol titik tiga. Belum di-build, belum diuji.
