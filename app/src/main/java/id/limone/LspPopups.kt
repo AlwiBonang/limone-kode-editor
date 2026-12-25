@@ -78,6 +78,10 @@ class HintSignatureLayout(
                 super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
             }
         }
+        // Tanpa ini setText kedua kali crash (NPE di checkForRelayout): jendela sora tidak memberi LayoutParams
+        hint.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         hint.textSize = 12.5f
         hint.maxLines = 3
         val density = inflater.context.resources.displayMetrics.density
