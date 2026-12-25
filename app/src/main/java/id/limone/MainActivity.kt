@@ -26,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import io.github.rosemoe.sora.lsp.editor.LspLanguage
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -101,6 +102,20 @@ class MainActivity : Activity() {
             contentDescription = "Buka cepat"
             setOnClickListener { explorer.quickOpen() }
         }
+        val formatButton = label("\uEBCF", 20f).apply {
+            typeface = codicon
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Format dokumen"
+            setOnClickListener {
+                // Hanya server bahasa yang bisa memformat; tanpa itu formatter sora tidak melakukan apa-apa
+                when {
+                    active == null -> toast("Belum ada file terbuka")
+                    editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
+                    !editor.formatCodeAsync() -> toast("Format masih berjalan")
+                }
+            }
+        }
         testButton = label("\uEA85", 20f).apply {
             typeface = codicon
             gravity = Gravity.CENTER
@@ -114,6 +129,7 @@ class MainActivity : Activity() {
             addView(menu, LinearLayout.LayoutParams(dp(52), MATCH_PARENT))
             addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             addView(quickButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
+            addView(formatButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(testButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
         }

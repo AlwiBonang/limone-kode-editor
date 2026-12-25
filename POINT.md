@@ -116,3 +116,4 @@
 - Build "Percepat saran Tailwind" lolos di GitHub Actions (dicek lewat API). Pengguna melaporkan ada error saat dicoba (rinciannya belum diketahui).
 - Permintaan pengguna: log error saat aplikasi crash, bisa disalin. Ditulis `CrashLog.kt` (handler crash Java/Kotlin, layar di proses `:crash`, tombol Salin; crash native dan ANR dibaca saat dibuka lagi di Android 11+) dan manifest. Diperiksa tipe (kotlinc 2.2.20 + android.jar 33, stub MainActivity). Belum di-build, belum diuji.
 - Keluhan: saran Tailwind terus muncul walau tidak mengetik (boleh muncul saat `className` baru dibuat). Spasi tidak lagi memunculkan daftar (`ClassContext.kt`). Belum di-build, belum diuji.
+- Pengguna minta lanjut tahap berikutnya. T5d mulai: tombol Format dokumen (ikon wand) di bar atas (`MainActivity.kt`), memakai formatter LSP. Belum diperiksa tipe, belum di-build, belum diuji.
