@@ -1,6 +1,5 @@
 package id.limone
 
-import android.graphics.Color
 import android.util.Log
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.Language
@@ -107,25 +106,19 @@ class SemanticColors(private val editor: CodeEditor) {
     }
 
     private fun resolver(hex: String): SpanColorResolver {
-        val color = ConstColor(Color.parseColor(hex))
+        val color = ConstColor(ThemeData.argb(hex))
         return object : SpanColorResolver {
             override fun getForegroundColor(span: Span): ResolvableColor = color
             override fun getBackgroundColor(span: Span): ResolvableColor? = null
         }
     }
 
-    private val typeColor = resolver("#4EC9B0")
-    private val functionColor = resolver("#DCDCAA")
-    private val variableColor = resolver("#9CDCFE")
-    private val constantColor = resolver("#4FC1FF")
+    private val resolvers = HashMap<String, SpanColorResolver>()
 
-    private fun colorOf(type: String, readonly: Boolean) = when (type) {
-        "namespace", "type", "class", "interface", "enum", "typeParameter", "struct" -> typeColor
-        "function", "method", "member" -> functionColor
-        "variable", "property" -> if (readonly) constantColor else variableColor
-        "parameter" -> variableColor
-        "enumMember" -> constantColor
-        else -> null
+    /** Warnanya mengikuti tema aktif. */
+    private fun colorOf(type: String, readonly: Boolean): SpanColorResolver? {
+        val hex = Appearance.theme(editor.context).semantic(type, readonly) ?: return null
+        return synchronized(resolvers) { resolvers.getOrPut(hex) { resolver(hex) } }
     }
 
     /** Menggeser token mengikuti ketikan sampai jawaban baru dari server datang. */

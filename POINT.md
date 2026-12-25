@@ -27,6 +27,7 @@
 - [ ] T8 Settings dan perapian
 
 ## Langkah berikutnya
+0. (2026-12-26) Build APK, lalu uji: Settings, Tema warna, Font, impor tema/ikon/font, tombol pintasan, tambah server. Perbaiki bila build gagal.
 1. T5a (sudah ditulis, belum di-build, belum diuji): build APK, buka file `.ts`/`.tsx`, setujui pemasangan server, uji completion (ketik `console.`) dan garis error (`const a: number = "x"`), pindah dan tutup tab, ganti workspace.
 1b. T5b (sudah ditulis, belum di-build, belum diuji): `Completion.kt` (cache saran) dan `CompletionPopup.kt` (popup ala VS Code). Uji di HP: ketik `console.` lalu `lo` (huruf berikutnya harus instan), `const x = Ma` (saran setelah `=`), pilih saran auto import (mis. `useSta` di file React: baris import harus ditambahkan), panel dokumentasi, popup saat keyboard terbuka. T5c (rencana): HTML/CSS/JSON, Tailwind, Emmet. T5d (rencana): semantic highlighting, hover, signature help, rename, format, Outline, Settings server.
 2a. `pkg`/`apt install` memakai repo resmi Termux (paket dibuat untuk com.termux), jangan dipakai di Limone; perlu repo sendiri atau paket tambahan dimasukkan ke bootstrap (belum diputuskan).
@@ -134,3 +135,14 @@
 - Build gagal di `MainActivity.kt`: urutan argumen `SettingsPage` salah. Diperbaiki dengan argumen bernama. Belum di-build ulang.
 - Build t5d-16 jalan (tangkapan layar pengguna). Dialog masih abu-abu bawaan. Ditulis: tema dialog gelap (`styles.xml`, `dialog_bg.xml`) dan panel Opsi Tampilan Explorer sesuai acuan. Belum di-build, belum diuji.
 - Pengguna menegur: panel Opsi Tampilan tidak sama dengan referensi. Ditulis ulang sesuai `explorer.png` (dua kelompok, nama dan urutan sama, Show File Icons, ukuran dan tanggal terpisah). Urutkan/aksi pindah ke tombol titik tiga. Belum di-build, belum diuji.
+
+### 2026-12-26
+- Permintaan pengguna: tampilan dan fungsi Settings, pemilihan font, pemilihan tema, dan lainnya dibuat persis seperti `docs/referensi`. Ditulis:
+  - Settings (`SettingsPage.kt`, `Ui.kt`) dengan ukuran diukur dari `pengaturan.png`; halaman Tema warna dan Font dengan preview, Terapkan/Batal, impor (`preview-tema-font.png`); tema bawaan Darcula, Solarized Dark, Quiet Light (`assets/themes`, ditulis tangan, bukan salinan file VS Code).
+  - Tema ikon file: impor `.vsix`/`.zip`, SVG (AndroidSVG 1.4), PNG, font/WOFF (`IconThemes.kt`, `Appearance.kt`).
+  - Tombol pintasan: tambah, hapus, seret, 1/2 baris, teks/tombol/perintah (`Shortcuts.kt`).
+  - Language server: status Aktif/Siap/Belum terpasang, menu titik tiga, Intelephense, tambah server sendiri (`Servers.kt`, `Lsp.kt`). Warna semantik pindah ke menu TypeScript.
+  - Halaman Tentang. Ukuran editor dan Explorer disesuaikan dengan `editor.png` dan `explorer-limone.png`; breadcrumb: folder induk, file, simbol.
+  - `apk.yml` mengunduh Ubuntu Mono saat build.
+- Pemeriksaan: logika murni (JSON, tema, impor, tema ikon, WOFF, pintasan, server) diuji di JVM; `Ui.kt`, `Appearance.kt`, `SettingsPage.kt` diperiksa tipe dengan stub Android. `MainActivity.kt`, `Lsp.kt`, `Explorer.kt`, `Syntax.kt`, `SemanticColors.kt`, `Outline.kt` hanya dibaca ulang. BELUM di-build, belum diuji di HP.
+- Belum: warna pasangan kurung di editor (di preview sudah ada); tema impor hanya mewarnai area editor, bukan panel aplikasi; popup autocomplete tidak diubah (mengikuti permintaan terakhir pengguna).

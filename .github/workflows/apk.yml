@@ -38,6 +38,13 @@ jobs:
             echo "::warning::Secret KEYSTORE_B64 belum ada, APK ditandatangani kunci debug"
           fi
 
+      # Font Ubuntu Mono untuk pilihan "Ubuntu"; bila gagal, pilihan itu tidak ditampilkan
+      - name: Unduh font Ubuntu Mono
+        run: |
+          curl -fsSL -o app/src/main/assets/fonts/UbuntuMono-Regular.ttf \
+            https://raw.githubusercontent.com/google/fonts/main/ufl/ubuntumono/UbuntuMono-Regular.ttf \
+            || { rm -f app/src/main/assets/fonts/UbuntuMono-Regular.ttf; echo "::warning::Font Ubuntu gagal diunduh"; }
+
       - name: Build
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}

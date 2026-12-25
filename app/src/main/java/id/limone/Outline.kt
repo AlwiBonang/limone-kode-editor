@@ -14,7 +14,7 @@ class Outline(
     private val jump: (Symbol) -> Unit,
     private val row: (Boolean) -> View
 ) : LinearLayout(context) {
-    class Symbol(val name: String, val depth: Int, val line: Int, val column: Int)
+    class Symbol(val name: String, val depth: Int, val line: Int, val column: Int, val endLine: Int = line)
 
     private var open = false
     private var generation = 0

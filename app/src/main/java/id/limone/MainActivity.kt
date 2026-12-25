@@ -3,7 +3,6 @@ package id.limone
 import android.os.Build
 import android.widget.PopupMenu
 import android.text.style.TypefaceSpan
-import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.graphics.drawable.ColorDrawable
@@ -19,6 +18,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import io.github.rosemoe.sora.event.SelectionChangeEvent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -42,7 +43,6 @@ import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
-import io.github.rosemoe.sora.widget.schemes.SchemeVS2019
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -78,7 +78,10 @@ class MainActivity : Activity() {
     private lateinit var lsp: Lsp
     private lateinit var outline: Outline
     private lateinit var settings: SettingsPage
-    private val FONT_REQUEST = 41
+    private val PICK_REQUEST = 41
+    private var picked: ((Uri) -> Unit)? = null
+    private var symbols: List<Outline.Symbol> = emptyList()
+    private val loadSymbols = Runnable { refreshSymbols() }
     private val autoSave = Runnable { active?.let { save(it) } }
     private val checkDirty = Runnable { updateDirty() }
 
@@ -110,11 +113,10 @@ class MainActivity : Activity() {
             setTypefaceText(mono)
             setTypefaceLineNumber(mono)
             setTextSize(14f)
-            setColorScheme(SchemeVS2019())
             isBlockLineEnabled = false
             isEditable = false
         }
-        Syntax.setup(assets, editor).onFailure { toast("Warna sintaks gagal dimuat: ${it.message}") }
+        Syntax.setup(this, editor).onFailure { toast("Warna sintaks gagal dimuat: ${it.message}") }
         val completion = CompletionPopup(editor, codicon, mono)
         editor.replaceComponent(EditorAutoCompletion::class.java, completion)
         // Perbandingan ditunda sebentar supaya mengetik di file besar tidak tersendat
@@ -122,8 +124,11 @@ class MainActivity : Activity() {
             editor.removeCallbacks(checkDirty)
             editor.postDelayed(checkDirty, 300)
             editor.removeCallbacks(autoSave)
+            editor.removeCallbacks(loadSymbols)
+            editor.postDelayed(loadSymbols, 1500)
             if (Prefs.flag(this, "autoSave")) editor.postDelayed(autoSave, 1500)
         }
+        editor.subscribeEvent(SelectionChangeEvent::class.java) { _, _ -> editor.post { renderCrumbs() } }
         keys = buildKeys()
         crumbs = label("", 12f).apply {
             setBackgroundColor(Color.parseColor("#0B0C0F"))
@@ -156,11 +161,11 @@ class MainActivity : Activity() {
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0C0F"))
-            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
-            addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(28)))
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
+            addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(26)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(buildStatus(), LinearLayout.LayoutParams(MATCH_PARENT, dp(26)))
-            addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(88)))
+            addView(buildStatus(), LinearLayout.LayoutParams(MATCH_PARENT, dp(25)))
+            addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(74)))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
         }
         drawer = buildDrawer(codicon)
@@ -182,18 +187,21 @@ class MainActivity : Activity() {
         // Di atas Recent Files, seperti di acuan
         explorer.addView(outline, explorer.childCount - 1)
         settings = SettingsPage(
-            this, ::applyEditorPrefs, ::restartServer, lsp::servers,
+            this, codicon, lsp,
+            applyEditor = ::applyEditorPrefs,
+            applyTheme = ::applyTheme,
+            iconsChanged = {
+                explorer.refresh()
+                renderTabs()
+            },
+            restart = ::restartServer,
             install = { name ->
                 settings.visibility = View.GONE
                 lsp.install(name, explorer.workspaceDir)
             },
-            importFont = ::importFont
+            pick = ::pickFile
         )
         applyEditorPrefs()
-        // Gutter menyatu dengan editor dan tanpa garis pemisah, seperti di acuan
-        editor.colorScheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0B0C0F"))
-        editor.colorScheme.setColor(EditorColorScheme.LINE_DIVIDER, Color.TRANSPARENT)
-        editor.colorScheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#555B66"))
         setContentView(FrameLayout(this).apply {
             addView(main)
             addView(terminal)
@@ -217,7 +225,7 @@ class MainActivity : Activity() {
     private fun buildKeys(): LinearLayout {
         val rows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#15191F"))
+            setBackgroundColor(Color.parseColor("#15181F"))
             visibility = View.GONE
         }
         return rows
@@ -226,58 +234,115 @@ class MainActivity : Activity() {
     /** Mengisi baris tombol pintasan sesuai pilihan di Settings; 0 baris = disembunyikan. */
     private fun fillKeys() {
         keys.removeAllViews()
-        val rows = Prefs.number(this, "keyRows", 2)
-        val names = Prefs.text(this, "keys", Prefs.DEFAULT_KEYS).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        keys.layoutParams = keys.layoutParams.apply { height = dp(44) * rows }
-        if (rows == 0 || names.isEmpty()) return
-        val perRow = (names.size + rows - 1) / rows
-        val codes = mapOf(
-            "Esc" to KeyEvent.KEYCODE_ESCAPE, "\u2190" to KeyEvent.KEYCODE_DPAD_LEFT,
-            "\u2192" to KeyEvent.KEYCODE_DPAD_RIGHT, "\u2191" to KeyEvent.KEYCODE_DPAD_UP,
-            "\u2193" to KeyEvent.KEYCODE_DPAD_DOWN
-        )
-        names.chunked(perRow).forEach { chunk ->
+        val rows = Prefs.keyRows(this)
+        val list = Prefs.shortcuts(this)
+        keys.layoutParams = keys.layoutParams.apply { height = dp(37) * rows }
+        if (rows == 0 || list.isEmpty()) return
+        val perRow = (list.size + rows - 1) / rows
+        list.chunked(perRow).forEach { chunk ->
             val row = LinearLayout(this)
             keys.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            chunk.forEach { name ->
-                val button = label(name, 15f).apply {
+            chunk.forEach { key ->
+                val button = label(key.label, if (key.label.length > 3) 11f else 13f).apply {
                     typeface = editor.typefaceText
                     gravity = Gravity.CENTER
+                    isSingleLine = true
                     setPadding(0, 0, 0, 0)
-                    setOnClickListener {
-                        val code = codes[name]
-                        if (code != null) {
-                            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-                            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-                        } else editor.insertText(if (name == "Tab") "\t" else name, 1)
-                    }
+                    setOnClickListener { runShortcut(key) }
                 }
                 row.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+            // Kolom baris terakhir tetap sejajar dengan baris di atasnya
+            repeat(perRow - chunk.size) { row.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) }
+        }
+    }
+
+    private fun runShortcut(key: Shortcut) {
+        when (key.type) {
+            Shortcut.TEXT -> editor.insertText(key.value, Shortcut.cursor(key.value))
+            Shortcut.KEY -> {
+                if (key.value == "Tab") return editor.insertText("\t", 1)
+                val code = when (key.value) {
+                    "Esc" -> KeyEvent.KEYCODE_ESCAPE
+                    "Kiri" -> KeyEvent.KEYCODE_DPAD_LEFT
+                    "Kanan" -> KeyEvent.KEYCODE_DPAD_RIGHT
+                    "Atas" -> KeyEvent.KEYCODE_DPAD_UP
+                    else -> KeyEvent.KEYCODE_DPAD_DOWN
+                }
+                editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+            else -> when (key.value) {
+                "Undo" -> editor.undo()
+                "Redo" -> editor.redo()
+                "Simpan" -> active?.let { saveByUser(it) }
+                "Cari" -> find()
+                "Format" -> formatDocument()
             }
         }
     }
 
-    /** Memilih file .ttf atau .otf untuk dijadikan font editor. */
-    private fun importFont() {
+    private var lastQuery = ""
+
+    /** Mencari teks mulai setelah kursor, berputar ke awal file. */
+    private fun find() {
+        if (active == null) return
+        val input = EditText(this).apply {
+            setText(lastQuery)
+            isSingleLine = true
+            selectAll()
+        }
+        AlertDialog.Builder(this).setTitle("Cari di file").setView(input)
+            .setPositiveButton("Cari") { _, _ ->
+                lastQuery = input.text.toString()
+                if (lastQuery.isEmpty()) return@setPositiveButton
+                val text = editor.text.toString()
+                val from = editor.cursor.right
+                var at = text.indexOf(lastQuery, from, ignoreCase = true)
+                if (at < 0) at = text.indexOf(lastQuery, 0, ignoreCase = true)
+                if (at < 0) return@setPositiveButton toast("Tidak ditemukan")
+                val start = editor.text.indexer.getCharPosition(at)
+                val end = editor.text.indexer.getCharPosition(at + lastQuery.length)
+                editor.setSelectionRegion(start.line, start.column, end.line, end.column)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun formatDocument() {
+        when {
+            editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
+            !editor.formatCodeAsync() -> toast("Format masih berjalan")
+        }
+    }
+
+    private fun saveByUser(tab: Tab) {
+        if (Prefs.flag(this, "formatOnSave") && editor.editorLanguage is LspLanguage && editor.formatCodeAsync()) {
+            saveAfterFormat(tab)
+        } else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
+    }
+
+    private fun pickFile(done: (Uri) -> Unit) {
+        picked = done
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        startActivityForResult(intent, FONT_REQUEST)
+        startActivityForResult(intent, PICK_REQUEST)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != FONT_REQUEST) return super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data ?: return
-        val temp = File(cacheDir, "font.tmp")
-        val loaded = runCatching {
-            contentResolver.openInputStream(uri)!!.use { input -> temp.outputStream().use { input.copyTo(it) } }
-            // File yang bukan font dilempar di sini, font lama tetap dipakai
-            Typeface.Builder(temp).build()!!
-            temp.copyTo(File(filesDir, "font.ttf"), overwrite = true)
-        }.isSuccess
-        if (!loaded) return toast("File itu bukan font yang bisa dibaca")
-        Prefs.set(this, "font", 2)
-        applyEditorPrefs()
-        settings.open()
+        if (requestCode != PICK_REQUEST) return super.onActivityResult(requestCode, resultCode, data)
+        val done = picked
+        picked = null
+        data?.data?.let { done?.invoke(it) }
+    }
+
+    /** Tema baru: warna dipasang lalu bahasa dipasang ulang supaya file diwarnai lagi. */
+    private fun applyTheme() {
+        Syntax.applyTheme(this, editor).onFailure { toast("Tema gagal dimuat: ${it.message}") }
+        val tab = active
+        lsp.detach()
+        editor.setEditorLanguage(Syntax.language(tab?.file))
+        if (tab != null) lsp.attach(tab.file, explorer.workspaceDir)
     }
 
     /** Baris status: jumlah error dan warning, posisi kursor, bahasa, lalu tombol aksi. */
@@ -359,16 +424,27 @@ class MainActivity : Activity() {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(7), 0, 0)
             setBackgroundColor(Color.parseColor("#0C0E13"))
             isClickable = true
         }
         val items = mutableListOf<View>()
+        fun tint(item: View, color: String) {
+            val group = item as LinearLayout
+            for (i in 0 until group.childCount) (group.getChildAt(i) as TextView).setTextColor(Color.parseColor(color))
+        }
         fun select(item: View, name: String) {
-            items.forEach { it.background = null }
-            item.background = GradientDrawable().apply {
+            items.forEach {
+                it.background = null
+                tint(it, "#C9CCD6")
+            }
+            tint(item, "#FFFFFF")
+            // Kotak aktif 46x56dp: menjorok 9dp dari sisi dan 5dp dari atas-bawah
+            item.background = InsetDrawable(GradientDrawable().apply {
                 setColor(Color.parseColor("#162643"))
                 cornerRadius = dp(8).toFloat()
-            }
+            }, dp(9), dp(5), dp(9), dp(5))
+            item.setPadding(0, 0, 0, 0)
             content.removeAllViews()
             content.addView(
                 when (name) {
@@ -381,7 +457,7 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                addView(label(glyph, 26f).apply {
+                addView(label(glyph, 24f).apply {
                     typeface = codicon
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, 0)
@@ -397,7 +473,8 @@ class MainActivity : Activity() {
                 settings.open()
             }
             items.add(item)
-            activityBar.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
+            tint(item, "#C9CCD6")
+            activityBar.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, dp(66)))
         }
         add("\uEAF0", "Files")
         add("\uEA6D", "Search")
@@ -436,12 +513,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyEditorPrefs() {
-        val imported = File(filesDir, "font.ttf")
-        val font = when {
-            Prefs.number(this, "font", 0) == 1 -> Typeface.MONOSPACE
-            Prefs.number(this, "font", 0) == 2 && imported.isFile -> Typeface.createFromFile(imported)
-            else -> Typeface.createFromAsset(assets, "fonts/JetBrainsMono-Regular.ttf")
-        }
+        val font = Appearance.font(this)
         editor.setTypefaceText(font)
         editor.setTypefaceLineNumber(font)
         fillKeys()
@@ -544,6 +616,9 @@ class MainActivity : Activity() {
         }
         lsp.detach()
         active = tab
+        symbols = emptyList()
+        editor.removeCallbacks(loadSymbols)
+        editor.postDelayed(loadSymbols, 4000)
         editor.isEditable = tab != null
         keys.visibility = if (tab == null) View.GONE else View.VISIBLE
         editor.setEditorLanguage(Syntax.language(tab?.file))
@@ -678,23 +753,54 @@ class MainActivity : Activity() {
         tabs.filter { !it.file.exists() }.forEach { remove(it) }
     }
 
+    /** Breadcrumb seperti acuan: folder induk, file, lalu simbol tempat kursor berada. */
     private fun renderCrumbs() {
         val file = active?.file
         crumbs.visibility = if (file == null) View.GONE else View.VISIBLE
         if (file == null) return
-        val home = File(filesDir, "home").path + "/"
-        val storage = Environment.getExternalStorageDirectory().path + "/"
-        val path = if (file.path.startsWith(home)) "Home/" + file.path.removePrefix(home)
-        else file.path.removePrefix(storage)
-        val text = SpannableStringBuilder(path.substringBeforeLast('/', "").replace("/", "  \u203A  "))
-        if (text.isNotEmpty()) text.append("  \u203A  ")
-        FileBadge.of(file)?.let { (badge, color) ->
+        val text = SpannableStringBuilder()
+        fun add(part: String, color: Int? = null, codicon: Boolean = false) {
+            // TypefaceSpan baru ada di Android 9; di bawahnya ikon diganti teks biasa
+            if (codicon && Build.VERSION.SDK_INT < 28) {
+                if (part == "\uEAB6") text.append("\u203A")
+                return
+            }
             val start = text.length
-            text.append(badge)
-            text.setSpan(ForegroundColorSpan(color), start, text.length, 0)
-            text.append("  ")
+            text.append(part)
+            if (color != null) text.setSpan(ForegroundColorSpan(color), start, text.length, 0)
+            if (codicon && Build.VERSION.SDK_INT >= 28) text.setSpan(TypefaceSpan(icons), start, text.length, 0)
         }
-        crumbs.text = text.append(file.name)
+        fun arrow() {
+            add("  ")
+            add("\uEAB6", codicon = true)
+            add("  ")
+        }
+        file.parentFile?.let {
+            add("\uEA83", codicon = true)
+            add(" ${it.name}")
+            arrow()
+        }
+        FileBadge.of(file)?.let { (badge, color) ->
+            add(badge, color)
+            add("  ")
+        }
+        add(file.name)
+        val line = editor.cursor.leftLine
+        symbols.lastOrNull { line >= it.line && line <= it.endLine }?.let {
+            arrow()
+            add("\uEA8C", Color.parseColor("#B180D7"), codicon = true)
+            add(" ${it.name}")
+        }
+        if (crumbs.text.toString() != text.toString()) crumbs.text = text
+    }
+
+    private fun refreshSymbols() {
+        val tab = active ?: return
+        lsp.symbols(tab.file) { result ->
+            if (active !== tab) return@symbols
+            symbols = result.getOrDefault(emptyList())
+            renderCrumbs()
+        }
     }
 
     private fun tabMenu(anchor: View, tab: Tab) {
@@ -702,13 +808,8 @@ class MainActivity : Activity() {
         listOf("Simpan", "Format dokumen", "Rename simbol", "Undo", "Redo").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title.toString()) {
-                "Simpan" -> if (Prefs.flag(this, "formatOnSave") && editor.editorLanguage is LspLanguage &&
-                    editor.formatCodeAsync()
-                ) saveAfterFormat(tab) else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
-                "Format dokumen" -> when {
-                    editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
-                    !editor.formatCodeAsync() -> toast("Format masih berjalan")
-                }
+                "Simpan" -> saveByUser(tab)
+                "Format dokumen" -> formatDocument()
                 "Rename simbol" -> renameSymbol()
                 "Undo" -> editor.undo()
                 else -> editor.redo()
@@ -734,16 +835,19 @@ class MainActivity : Activity() {
                 if (tab === active) background = LayerDrawable(
                     arrayOf(ColorDrawable(Color.parseColor("#746EF2")), ColorDrawable(Color.parseColor("#0B0C0F")))
                 ).apply { setLayerInset(1, 0, dp(2), 0, 0) }
-                FileBadge.of(tab.file)?.let { (badge, color) ->
+                val themed = Appearance.iconView(context, tab.file.name, false, size = 16)
+                if (themed != null) addView(themed, LinearLayout.LayoutParams(dp(16), MATCH_PARENT).apply { marginStart = dp(13) })
+                else FileBadge.of(tab.file)?.let { (badge, color) ->
                     addView(label(badge, 12f).apply {
                         setTextColor(color)
                         typeface = Typeface.DEFAULT_BOLD
-                        setPadding(dp(12), 0, 0, 0)
+                        setPadding(dp(13), 0, 0, 0)
                     }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
                 }
-                addView(label(name, 14f).apply {
+                addView(label(name, 13f).apply {
                     isSingleLine = true
-                    setPadding(dp(12), 0, dp(4), 0)
+                    if (tab !== active) setTextColor(Color.parseColor("#9AA0AC"))
+                    setPadding(dp(9), 0, dp(6), 0)
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
                 // Titik = belum disimpan; keduanya menutup tab bila diketuk
                 addView(label(if (tab.dirty) "\uEA71" else "\uEA76", 14f).apply {
@@ -772,7 +876,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            settings.visibility == View.VISIBLE -> settings.visibility = View.GONE
+            settings.visibility == View.VISIBLE -> settings.back()
             drawer.visibility == View.VISIBLE -> showDrawer(false)
             terminal.visibility == View.VISIBLE -> terminal.hide()
             logScroll.visibility == View.VISIBLE -> logScroll.visibility = View.GONE
@@ -825,6 +929,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         editor.removeCallbacks(checkDirty)
+        editor.removeCallbacks(loadSymbols)
         lsp.stop()
         editor.release()
         terminal.close()

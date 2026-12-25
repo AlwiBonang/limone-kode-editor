@@ -69,6 +69,22 @@ class Lsp(
             mapOf("tsserver" to mapOf("path" to tsserver))
     }
 
+    /** Baris di halaman Settings. */
+    class Server(val name: String, val installed: Boolean, val active: Boolean, val custom: Boolean)
+
+    private fun specs(): List<ServerSpec> {
+        val saved = Prefs.text(activity, "servers", "")
+        return if (saved.isEmpty()) listOf(ServerSpec.PRESET) else ServerSpec.decode(saved)
+    }
+
+    private fun specOf(file: File) = specs().firstOrNull { file.extension.lowercase() in it.extensions }
+
+    private fun packageOf(spec: ServerSpec) =
+        Package(spec.name, listOf(spec.npm), listOf(File(bootstrap.prefix, "bin/${spec.command}")))
+
+    private class CustomServer(ext: String, name: String, provider: ServerConnectProvider) :
+        CustomLanguageServerDefinition(ext, provider, name)
+
     private class WebServer(ext: String, name: String, provider: ServerConnectProvider) :
         CustomLanguageServerDefinition(ext, provider, name) {
         override fun getInitializationOptions(uri: URI?): Any = mapOf(
@@ -166,7 +182,7 @@ class Lsp(
 
     private fun packages(file: File) = basePackages(file) + listOfNotNull(tailwind.takeIf { usesTailwind(file) })
 
-    private fun basePackages(file: File) = when (group(file)) {
+    private fun basePackages(file: File) = specOf(file)?.let { listOf(packageOf(it)) } ?: when (group(file)) {
         "ts" -> if (isJsx(file)) listOf(typescript, emmet) else listOf(typescript)
         "json", "jsonc" -> listOf(web)
         else -> listOf(web, emmet)
@@ -183,7 +199,7 @@ class Lsp(
         "less" -> "less"
         "json" -> "json"
         "jsonc" -> "jsonc"
-        else -> null
+        else -> specOf(file)?.languageId
     }
 
     /** Dipanggil setelah isi file terpasang di editor. */
@@ -295,13 +311,13 @@ class Lsp(
                 val found = ArrayList<Outline.Symbol>()
                 fun add(symbol: DocumentSymbol, depth: Int) {
                     val start = symbol.selectionRange.start
-                    found.add(Outline.Symbol(symbol.name, depth, start.line, start.character))
+                    found.add(Outline.Symbol(symbol.name, depth, start.line, start.character, symbol.range.end.line))
                     symbol.children?.forEach { add(it, depth + 1) }
                 }
                 current.requestManager?.documentSymbol(params)?.get(10, TimeUnit.SECONDS)?.forEach {
                     if (it.isRight) add(it.right, 0) else {
                         val start = it.left.location.range.start
-                        found.add(Outline.Symbol(it.left.name, 0, start.line, start.character))
+                        found.add(Outline.Symbol(it.left.name, 0, start.line, start.character, it.left.location.range.end.line))
                     }
                 }
                 found as List<Outline.Symbol>
@@ -350,6 +366,16 @@ class Lsp(
         val group = group(file)
         if (!current.defined.add(group)) return
         val root = current.root
+        val spec = specOf(file)
+        if (spec != null) {
+            val environment = bootstrap.processEnvironment()
+            val script = File(bootstrap.prefix, "bin/${spec.command}").canonicalPath
+            val command = listOf(node.path, script) + spec.args.split(' ').filter { it.isNotEmpty() }
+            current.project.addServerDefinition(CustomServer(group, "custom-$group", CustomLanguageServerDefinition.ServerConnectProvider {
+                NodeProcess(command, environment, root, errorLog(group))
+            }))
+            return
+        }
         if (group == "ts") {
             val server = TypeScriptServer(connector(serverScript, root, "typescript"), tsserver.path)
             current.typescript = server
@@ -416,7 +442,8 @@ class Lsp(
                         "ts" -> "typescript"
                         "html", "htm" -> "html"
                         "json", "jsonc" -> "json"
-                        else -> "css"
+                        "css", "scss", "less" -> "css"
+                        else -> group
                     }
                     val detail = runCatching { errorLog(name).readText().takeLast(1500) }.getOrDefault("")
                     log("$label gagal menyala.\n$detail")
@@ -518,15 +545,47 @@ class Lsp(
         }
     }
 
-    fun servers() = listOf(typescript, web, emmet, tailwind).map { it.label to it.installed }
+    fun servers(): List<Server> {
+        val current = session
+        fun running(vararg groups: String) = current != null && groups.any { it in current.ready }
+        val tailwindOn = current?.ready?.any { it.startsWith("tailwind-") } == true
+        return listOf(
+            Server("TypeScript", typescript.installed, running("ts"), false),
+            Server(WEB_NAME, web.installed, running("html", "htm", "css", "scss", "less", "json", "jsonc"), false),
+            Server("Tailwind CSS", tailwind.installed, tailwindOn, false)
+        ) + specs().map { Server(it.name, packageOf(it).installed, running(*it.extensions.toTypedArray()), true) }
+    }
 
     /** Pemasangan dari halaman Settings. */
     fun install(label: String, workspace: File) {
         if (!bootstrap.installed) return toast("Buka Terminal sekali untuk memasang Node")
         if (installing) return toast("Pemasangan lain masih berjalan")
-        val missing = listOf(typescript, web, emmet, tailwind).filter { it.label == label }
+        val missing = when (label) {
+            "TypeScript" -> listOf(typescript)
+            // Emmet ikut dipasang bersama HTML/CSS
+            WEB_NAME -> listOf(web, emmet)
+            "Tailwind CSS" -> listOf(tailwind)
+            else -> specs().filter { it.name == label }.map(::packageOf)
+        }
+        if (missing.isEmpty()) return
         installing = true
         install(missing, wanted ?: workspace, workspace)
+    }
+
+    /** Mengembalikan pesan bila isian tidak sah. */
+    fun addServer(spec: ServerSpec): String? {
+        ServerSpec.problem(spec)?.let { return it }
+        val list = specs()
+        if (list.any { it.name == spec.name }) return "Nama itu sudah dipakai"
+        if (list.any { other -> other.extensions.any { it in spec.extensions } }) return "Ekstensi itu sudah punya server"
+        Prefs.set(activity, "servers", ServerSpec.encode(list + spec))
+        stop()
+        return null
+    }
+
+    fun removeServer(name: String) {
+        Prefs.set(activity, "servers", ServerSpec.encode(specs().filterNot { it.name == name }))
+        stop()
     }
 
     /** Menghentikan server: saat workspace berganti atau aplikasi ditutup. */
@@ -543,5 +602,6 @@ class Lsp(
 
     private companion object {
         const val TAG = "Lsp"
+        const val WEB_NAME = "HTML, CSS, JSON"
     }
 }

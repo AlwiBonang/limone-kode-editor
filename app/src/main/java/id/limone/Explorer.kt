@@ -1,6 +1,7 @@
 package id.limone
 
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -86,7 +87,12 @@ class Explorer(
         orientation = VERTICAL
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text("Explorer  \u2304", 18f).apply { typeface = Typeface.DEFAULT_BOLD }, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(text("Explorer", 17f).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(12), 0, dp(6), 0)
+            }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(icon("\uEAB4"), LayoutParams(dp(20), MATCH_PARENT))
+            addView(View(activity), LayoutParams(0, 1, 1f))
             addView(button("\uEA60") {
                 AlertDialog.Builder(activity).setItems(arrayOf("File baru", "Folder baru")) { _, which ->
                     create(target, which == 1)
@@ -96,10 +102,11 @@ class Explorer(
             addView(button("\uEB86") { options() })
             addView(button("\uEA7C") { more() })
         }
-        addView(header, LayoutParams(MATCH_PARENT, dp(48)))
+        header.setPadding(0, 0, dp(5), 0)
+        addView(header, LayoutParams(MATCH_PARENT, dp(50)))
         workspace.setOnClickListener { chooseWorkspace() }
         workspace.setSingleLine(true)
-        val card = pill("#1E2227", 10).apply {
+        val card = pill("#1E2227", 8).apply {
             addView(icon("\uEA83"), LayoutParams(dp(36), MATCH_PARENT))
             addView(workspace, LayoutParams(0, MATCH_PARENT, 1f))
             addView(icon("\uEAB4"), LayoutParams(dp(36), MATCH_PARENT))
@@ -122,7 +129,7 @@ class Explorer(
                 }
             })
         }
-        val field = pill("#303238", 22).apply {
+        val field = pill("#303238", 19).apply {
             addView(icon("\uEA6D"), LayoutParams(dp(36), MATCH_PARENT))
             addView(search, LayoutParams(0, MATCH_PARENT, 1f))
         }
@@ -432,7 +439,10 @@ class Explorer(
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(4), dp(8), dp(4), dp(8))
         if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
-        if (file.isDirectory) {
+        val themed = Appearance.iconView(activity, file.name, file.isDirectory, size = 30)
+        if (themed != null) {
+            addView(themed, LayoutParams(dp(40), dp(32)))
+        } else if (file.isDirectory) {
             addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(40), dp(32)))
         } else {
             addView(icon(fileGlyph(file)).apply { textSize = 28f }, LayoutParams(dp(40), dp(32)))
@@ -481,7 +491,7 @@ class Explorer(
             val isOpen = last.path in expanded
             // Induk ikut ditandai terbuka, supaya tetap terbuka bila gabungannya pecah
             if (isOpen) chain.forEach { expanded.add(it.path) }
-            tree.addView(row(last, depth, isOpen, chain.joinToString("/") { it.name }), LayoutParams(MATCH_PARENT, dp(if (mode == COMPACT) 26 else 36)))
+            tree.addView(row(last, depth, isOpen, chain.joinToString("/") { it.name }), LayoutParams(MATCH_PARENT, dp(if (mode == COMPACT) 26 else 34)))
             if (last.isDirectory && isOpen) addChildren(last, depth + 1)
         }
     }
@@ -624,13 +634,20 @@ class Explorer(
     private fun row(file: File, depth: Int, isOpen: Boolean, name: String) = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
-        if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
+        if (file.path == selected) background = InsetDrawable(GradientDrawable().apply {
+            setColor(Color.parseColor("#1D3053"))
+            cornerRadius = dp(8).toFloat()
+        }, dp(6), 0, dp(6), 0)
+        setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
         val chevron = if (!file.isDirectory || flat) "" else if (isOpen) "\uEAB4" else "\uEAB6"
         addView(icon(chevron), LayoutParams(dp(22), MATCH_PARENT))
+        val themed = if (showIcons) Appearance.iconView(activity, file.name, file.isDirectory, isOpen) else null
         if (!showIcons) {
             // Ikon disembunyikan lewat Opsi Tampilan
+        } else if (themed != null) {
+            addView(themed, LayoutParams(dp(22), MATCH_PARENT))
         } else if (file.isDirectory) {
-            addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
+            addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(19), dp(15)))
         } else {
             val badge = FileBadge.of(file)
             val mark = if (badge == null) icon(fileGlyph(file)) else text(badge.first, 11f).apply {
@@ -650,7 +667,7 @@ class Explorer(
         }
         // Titik: file belum disimpan, atau folder yang berisi file seperti itu
         if (isChanged(file)) {
-            addView(icon("\uEA71").apply { textSize = 10f }, LayoutParams(dp(20), MATCH_PARENT))
+            addView(icon("\uEA71").apply { textSize = 10f; setTextColor(Color.parseColor("#ABCDF9")) }, LayoutParams(dp(20), MATCH_PARENT))
         }
         setOnClickListener { tap(file) }
         setOnLongClickListener { menu(file); true }
@@ -929,7 +946,7 @@ class Explorer(
             addView(icon(glyph), LayoutParams(dp(40), MATCH_PARENT))
             addView(text(title, 14f), LayoutParams(0, MATCH_PARENT, 1f))
             addView(icon(if (open) "\uEAB4" else "\uEAB6"), LayoutParams(dp(40), MATCH_PARENT))
-        }, LayoutParams(MATCH_PARENT, dp(44)))
+        }, LayoutParams(MATCH_PARENT, dp(43)))
     }
 
     private fun pill(color: String, radius: Int) = LinearLayout(activity).apply {
@@ -940,7 +957,7 @@ class Explorer(
         }
     }
 
-    private fun spaced() = LayoutParams(MATCH_PARENT, dp(44)).apply { setMargins(dp(10), 0, dp(10), dp(8)) }
+    private fun spaced() = LayoutParams(MATCH_PARENT, dp(38)).apply { setMargins(dp(10), 0, dp(10), dp(8)) }
 
     private fun icon(glyph: String) = text(glyph, 16f).apply {
         typeface = icons
@@ -950,7 +967,7 @@ class Explorer(
 
     private fun button(glyph: String, action: () -> Unit) = icon(glyph).apply {
         textSize = 20f
-        layoutParams = LayoutParams(dp(40), MATCH_PARENT)
+        layoutParams = LayoutParams(dp(32), MATCH_PARENT)
         setOnClickListener { action() }
     }
 
