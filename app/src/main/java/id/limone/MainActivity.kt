@@ -181,10 +181,14 @@ class MainActivity : Activity() {
         })
         // Di atas Recent Files, seperti di acuan
         explorer.addView(outline, explorer.childCount - 1)
-        settings = SettingsPage(this, ::applyEditorPrefs, ::restartServer, lsp::servers, ::importFont) { name ->
-            settings.visibility = View.GONE
-            lsp.install(name, explorer.workspaceDir)
-        }
+        settings = SettingsPage(
+            this, ::applyEditorPrefs, ::restartServer, lsp::servers,
+            install = { name ->
+                settings.visibility = View.GONE
+                lsp.install(name, explorer.workspaceDir)
+            },
+            importFont = ::importFont
+        )
         applyEditorPrefs()
         // Gutter menyatu dengan editor dan tanpa garis pemisah, seperti di acuan
         editor.colorScheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0B0C0F"))
