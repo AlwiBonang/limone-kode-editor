@@ -132,8 +132,12 @@ class CompletionCache : AsyncEventListener() {
         val before = if (start > 0) source[start - 1] else ' '
         // Di CSS, ':' juga pemicu supaya nilai properti langsung muncul
         val css = uri.substringAfterLast('.').lowercase() in STYLES
-        if (length == 0 && before !in TRIGGERS && !(css && before == ':')) return
-        if (length > 0 && source[start].isDigit()) return
+        // Di daftar kelas Tailwind, "-", ":" dan spasi juga memunculkan saran, dan angka boleh di depan
+        val classes = ClassContext.matches(source.substring(0, position.column))
+        if (length == 0 && before !in TRIGGERS && !(css && before == ':') &&
+            !(classes && before in ClassContext.TRIGGERS)
+        ) return
+        if (!classes && length > 0 && source[start].isDigit()) return
 
         val head = source.substring(0, start)
         val servers = editor.requestManagers
@@ -178,7 +182,8 @@ class CompletionCache : AsyncEventListener() {
     private fun request(
         editor: LspEditor, server: RequestManager, position: CharPosition, length: Int, before: Char
     ): CompletableFuture<Reply> {
-        val triggered = length == 0
+        // TypeScript menolak pemicu yang tidak didaftarkannya, jadi "-" dan spasi dikirim sebagai Invoked
+        val triggered = length == 0 && (before in TRIGGERS || before == ':')
         val params = editor.uri.createCompletionParams(Position(position.line, position.column), CompletionContext())
         params.context = if (triggered) {
             CompletionContext(CompletionTriggerKind.TriggerCharacter, before.toString())

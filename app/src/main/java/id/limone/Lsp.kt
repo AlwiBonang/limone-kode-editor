@@ -135,6 +135,17 @@ class Lsp(
     )
     private val emmet = Package("Emmet", listOf("@olrtg/emmet-language-server@2.8.1"), listOf(emmetScript))
 
+    private val tailwindScript =
+        File(modules, "@tailwindcss/language-server/bin/tailwindcss-language-server")
+    private val tailwind = Package("Tailwind", listOf("@tailwindcss/language-server@0.16.0"), listOf(tailwindScript))
+    private val tailwindProxy = File(activity.filesDir, "tailwind-proxy.js")
+
+    /** Hanya proyek yang sudah memasang tailwindcss. */
+    private fun usesTailwind(file: File) =
+        file.extension.lowercase() in setOf("tsx", "jsx", "html", "htm", "css") &&
+            generateSequence(file.absoluteFile.parentFile) { it.parentFile }
+                .any { File(it, "node_modules/tailwindcss/package.json").isFile }
+
     private fun errorLog(name: String) = File(activity.cacheDir, "lsp-$name.log")
 
     /** Kelompok server: keempat jenis file TypeScript berbagi satu, jenis lain per ekstensi. */
@@ -145,7 +156,9 @@ class Lsp(
 
     private fun isJsx(file: File) = file.extension.lowercase().let { it == "jsx" || it == "tsx" }
 
-    private fun packages(file: File) = when (group(file)) {
+    private fun packages(file: File) = basePackages(file) + listOfNotNull(tailwind.takeIf { usesTailwind(file) })
+
+    private fun basePackages(file: File) = when (group(file)) {
         "ts" -> if (isJsx(file)) listOf(typescript, emmet) else listOf(typescript)
         "json", "jsonc" -> listOf(web)
         else -> listOf(web, emmet)
@@ -316,6 +329,23 @@ class Lsp(
         current.project.addServerDefinition(WebServer(ext, "emmet-$ext", connector(emmetScript, current.root, "emmet")))
     }
 
+    /** Tailwind di samping server utama, lewat perantara yang menyaring saran. */
+    private fun defineTailwind(current: Session, file: File): Boolean {
+        if (!usesTailwind(file) || !tailwind.installed) return false
+        val ext = file.extension
+        if (!current.defined.add("tailwind-$ext")) return true
+        activity.assets.open("tailwind-proxy.js").use { input ->
+            tailwindProxy.outputStream().use { input.copyTo(it) }
+        }
+        val environment = bootstrap.processEnvironment()
+        val command = listOf(node.path, tailwindProxy.path, tailwindScript.path)
+        val root = current.root
+        current.project.addServerDefinition(WebServer(ext, "tailwind-$ext", CustomLanguageServerDefinition.ServerConnectProvider {
+            NodeProcess(command, environment, root, errorLog("tailwind"))
+        }))
+        return true
+    }
+
     private fun prepare(current: Session, file: File) {
         val group = group(file)
         val id = languageId(file) ?: return
@@ -357,6 +387,7 @@ class Lsp(
         if (document != null) return
         current.typescript?.takeIf { group(file) == "ts" }?.current = id
         defineEmmet(current, file)
+        val tailwindExt = file.extension.takeIf { defineTailwind(current, file) }
         val next = current.project.createEditor(file.path, id)
         document = next
         next.wrapperLanguage = Syntax.language(file)
@@ -370,6 +401,12 @@ class Lsp(
         popup.resolver = { (completions.ownerOf(it) ?: next.requestManager).resolveCompletionItem(it) }
         thread {
             val ok = runCatching { next.connectBlocking(false) }.getOrDefault(false)
+            // Penjaga: tanpa ini server Tailwind mati tiap ganti tab dan harus memuat ulang
+            if (ok && tailwindExt != null && current.ready.add("tailwind-$tailwindExt")) runCatching {
+                current.project.createEditor(
+                    File(current.root, ".limone-penjaga-tw.$tailwindExt").path, id
+                ).connectBlocking(false)
+            }
             activity.runOnUiThread {
                 if (document !== next) return@runOnUiThread
                 if (ok) decorate(next) else toast("IntelliSense tidak tersambung")
