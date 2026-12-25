@@ -188,7 +188,7 @@ class Lsp(
 
     /** Dipanggil setelah isi file terpasang di editor. */
     fun attach(file: File, workspace: File) {
-        if (languageId(file) == null) return
+        if (languageId(file) == null || !ServerPrefs.enabled(activity)) return
         wanted = file
         if (!bootstrap.installed) {
             if (!hinted) toast("Buka Terminal sekali untuk memasang Node, supaya IntelliSense aktif")

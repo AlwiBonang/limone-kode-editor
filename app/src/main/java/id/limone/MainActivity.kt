@@ -350,7 +350,13 @@ class MainActivity : Activity() {
                 cornerRadius = dp(8).toFloat()
             }
             content.removeAllViews()
-            content.addView(if (name == "Files") explorer else label("$name belum dibuat", 14f))
+            content.addView(
+                when (name) {
+                    "Files" -> explorer
+                    "Settings" -> ServerSettings(this) { restartServer() }
+                    else -> label("$name belum dibuat", 14f)
+                }
+            )
         }
         fun add(glyph: String, name: String) {
             val item = LinearLayout(this).apply {
@@ -395,6 +401,13 @@ class MainActivity : Activity() {
             setOnClickListener { showDrawer(false) }
             addView(sheet, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
+    }
+
+    private fun restartServer() {
+        lsp.stop()
+        val tab = active ?: return
+        editor.setEditorLanguage(Syntax.language(tab.file))
+        lsp.attach(tab.file, explorer.workspaceDir)
     }
 
     private fun showDrawer(show: Boolean) {
