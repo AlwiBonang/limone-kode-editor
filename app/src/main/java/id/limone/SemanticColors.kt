@@ -10,6 +10,7 @@ import io.github.rosemoe.sora.lang.analysis.StyleUpdateRange
 import io.github.rosemoe.sora.lang.brackets.BracketsProvider
 import io.github.rosemoe.sora.lang.diagnostic.DiagnosticsContainer
 import io.github.rosemoe.sora.lang.styling.Span
+import io.github.rosemoe.sora.lang.styling.SpanFactory
 import io.github.rosemoe.sora.lang.styling.Spans
 import io.github.rosemoe.sora.lang.styling.Styles
 import io.github.rosemoe.sora.lang.styling.color.ConstColor
@@ -235,14 +236,17 @@ class SemanticColors(private val editor: CodeEditor) {
 
                 override fun moveToLine(line: Int) {
                     reader.moveToLine(line)
-                    merged = tokens[line]?.let { merge(line, reader.getSpansOnLine(line), it) }
+                    merged = tokens[line]?.let { found ->
+                        runCatching { merge(line, reader.getSpansOnLine(line), found) }
+                            .onFailure { Log.w("SemanticColors", "Gagal menggabung warna", it) }.getOrNull()
+                    }
                 }
 
                 override fun getSpanCount() = merged?.size ?: reader.spanCount
                 override fun getSpanAt(index: Int): Span = merged?.get(index) ?: reader.getSpanAt(index)
                 override fun getSpansOnLine(line: Int): List<Span> {
                     val spans = reader.getSpansOnLine(line)
-                    return tokens[line]?.let { merge(line, spans, it) } ?: spans
+                    return tokens[line]?.let { runCatching { merge(line, spans, it) }.getOrNull() } ?: spans
                 }
             }
         }
@@ -258,11 +262,13 @@ class SemanticColors(private val editor: CodeEditor) {
         var index = 0
         return cuts.map { column ->
             while (index + 1 < spans.size && spans[index + 1].column <= column) index++
-            val span = spans[index].copy()
-            span.column = column
-            line.firstOrNull { column >= it.start && column < it.end }
-                ?.let { span.setSpanExt(SpanExtAttrs.EXT_COLOR_RESOLVER, it.color) }
-            span
+            val source = spans[index]
+            val token = line.firstOrNull { column >= it.start && column < it.end }
+            // Span TextMate bisa berjenis NoExt yang menolak setSpanExt, jadi token memakai span baru
+            if (token == null) source.copy().also { it.column = column }
+            else SpanFactory.obtain(column, source.style).also {
+                it.setSpanExt(SpanExtAttrs.EXT_COLOR_RESOLVER, token.color)
+            }
         }
     }
 }
