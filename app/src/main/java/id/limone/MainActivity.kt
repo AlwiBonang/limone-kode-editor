@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     private lateinit var terminalBootstrap: Bootstrap
     private lateinit var terminal: Terminal
     private lateinit var lsp: Lsp
+    private lateinit var outline: Outline
     private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -195,6 +196,17 @@ class MainActivity : Activity() {
             runOnUiThread { logScroll.visibility = View.VISIBLE }
             log(line)
         }
+        outline = Outline(this, { done ->
+            val tab = active
+            if (tab == null) done(Result.failure(IllegalStateException("Belum ada file terbuka")))
+            else lsp.symbols(tab.file, done)
+        }) { symbol ->
+            val line = symbol.line.coerceIn(0, editor.text.lineCount - 1)
+            editor.setSelection(line, symbol.column.coerceIn(0, editor.text.getColumnCount(line)))
+            showDrawer(false)
+        }
+        // Di atas Recent Files, seperti di acuan
+        explorer.addView(outline, explorer.childCount - 1)
         setContentView(FrameLayout(this).apply {
             addView(main)
             addView(terminal)
@@ -386,6 +398,7 @@ class MainActivity : Activity() {
     }
 
     private fun showDrawer(show: Boolean) {
+        if (show) outline.refresh()
         if (show) explorer.refresh()
         drawer.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {

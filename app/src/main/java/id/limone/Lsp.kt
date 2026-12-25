@@ -16,6 +16,8 @@ import io.github.rosemoe.sora.lsp.editor.completion.CompletionItemProvider
 import io.github.rosemoe.sora.lsp.requests.Timeout
 import io.github.rosemoe.sora.lsp.requests.Timeouts
 import io.github.rosemoe.sora.widget.CodeEditor
+import org.eclipse.lsp4j.DocumentSymbol
+import org.eclipse.lsp4j.DocumentSymbolParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.RenameParams
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -279,6 +281,32 @@ class Lsp(
         thread {
             val result = runCatching { current.requestManager?.rename(params)?.get(10, TimeUnit.SECONDS) }
             activity.runOnUiThread { done(result) }
+        }
+    }
+
+    /** Daftar simbol dokumen aktif untuk Outline. [done] dipanggil di UI thread. */
+    fun symbols(file: File, done: (Result<List<Outline.Symbol>>) -> Unit) {
+        val current = document
+            ?: return done(Result.failure(IllegalStateException("IntelliSense belum tersambung")))
+        val params = DocumentSymbolParams(TextDocumentIdentifier(file.toURI().toString()))
+        thread {
+            val result = runCatching {
+                val found = ArrayList<Outline.Symbol>()
+                fun add(symbol: DocumentSymbol, depth: Int) {
+                    val start = symbol.selectionRange.start
+                    found.add(Outline.Symbol(symbol.name, depth, start.line, start.character))
+                    symbol.children?.forEach { add(it, depth + 1) }
+                }
+                current.requestManager?.documentSymbol(params)?.get(10, TimeUnit.SECONDS)?.forEach {
+                    if (it.isRight) add(it.right, 0) else {
+                        val start = it.left.location.range.start
+                        found.add(Outline.Symbol(it.left.name, 0, start.line, start.character))
+                    }
+                }
+                found as List<Outline.Symbol>
+            }
+            // Tab sudah berganti: jawabannya milik file lain
+            activity.runOnUiThread { if (document === current) done(result) }
         }
     }
 
