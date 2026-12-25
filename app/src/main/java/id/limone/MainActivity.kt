@@ -1,5 +1,12 @@
 package id.limone
 
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticRegion
+import org.eclipse.lsp4j.TextEdit
+import android.widget.EditText
 import android.app.Activity
 import android.app.AlertDialog
 import android.Manifest
@@ -49,7 +56,7 @@ class MainActivity : Activity() {
     private lateinit var tabBar: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
     private lateinit var icons: Typeface
-    private lateinit var keys: HorizontalScrollView
+    private lateinit var keys: LinearLayout
     private lateinit var crumbs: TextView
 
     /** Satu file terbuka. content menyimpan teks beserta riwayat undo-nya. */
@@ -116,13 +123,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        testButton = label("\uEA85", 20f).apply {
-            typeface = codicon
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Terminal"
-            setOnClickListener { openTerminal() }
-        }
         val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
             gravity = Gravity.CENTER_VERTICAL
@@ -131,7 +131,6 @@ class MainActivity : Activity() {
             addView(quickButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(formatButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
             addView(saveButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
-            addView(testButton, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
         }
 
         editor = CodeEditor(this).apply {
@@ -139,6 +138,7 @@ class MainActivity : Activity() {
             setTypefaceLineNumber(mono)
             setTextSize(14f)
             setColorScheme(SchemeVS2019())
+            isBlockLineEnabled = false
             isEditable = false
         }
         Syntax.setup(assets, editor).onFailure { toast("Warna sintaks gagal dimuat: ${it.message}") }
@@ -184,7 +184,8 @@ class MainActivity : Activity() {
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(28)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
+            addView(buildStatus(), LinearLayout.LayoutParams(MATCH_PARENT, dp(32)))
+            addView(keys, LinearLayout.LayoutParams(MATCH_PARENT, dp(88)))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(220)))
         }
         drawer = buildDrawer(codicon)
@@ -213,39 +214,82 @@ class MainActivity : Activity() {
     }
 
     /** Baris tombol di atas keyboard. */
-    private fun buildKeys(): HorizontalScrollView {
-        val row = LinearLayout(this)
-        fun key(value: String, hint: String, icon: Boolean = false, action: () -> Unit) {
-            val button = label(value, if (icon) 20f else 15f).apply {
-                if (icon) typeface = icons
-                gravity = Gravity.CENTER
-                contentDescription = hint
-                minWidth = dp(46)
-                setPadding(dp(10), 0, dp(10), 0)
-                setOnClickListener { action() }
-            }
-            row.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+    private fun buildKeys(): LinearLayout {
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#15191F"))
+            visibility = View.GONE
         }
         fun press(code: Int) {
             editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
-        key("\uEAE2", "Undo", true) { editor.undo() }
-        key("\uEBB0", "Redo", true) { editor.redo() }
-        key("Tab", "Tab") { editor.insertText("\t", 1) }
+        var row = LinearLayout(this)
+        var count = 0
+        fun key(value: String, hint: String = value, action: () -> Unit = { editor.insertText(value, 1) }) {
+            if (count++ % 8 == 0) {
+                row = LinearLayout(this)
+                rows.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            }
+            val button = label(value, 15f).apply {
+                gravity = Gravity.CENTER
+                contentDescription = hint
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { action() }
+            }
+            row.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        }
+        key("Tab") { editor.insertText("\t", 1) }
+        key("Esc") { press(KeyEvent.KEYCODE_ESCAPE) }
         key("\u2190", "Kiri") { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        key("\u2192", "Kanan") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key("\u2191", "Atas") { press(KeyEvent.KEYCODE_DPAD_UP) }
         key("\u2193", "Bawah") { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        key("\u2192", "Kanan") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        listOf("<", ">", "{", "}", "(", ")", "/", "=", "\"", "'").forEach { symbol ->
-            key(symbol, symbol) { editor.insertText(symbol, 1) }
+        listOf("{", "}", "<", ">", "(", ")", "/", "=", "\"", "'").forEach { key(it) }
+        return rows
+    }
+
+    /** Baris status: jumlah error dan warning, posisi kursor, bahasa, lalu tombol aksi. */
+    private fun buildStatus(): LinearLayout {
+        fun item(value: String, hint: String, action: (() -> Unit)? = null) = label(value, 12f).apply {
+            setTextColor(Color.parseColor("#9AA0AC"))
+            gravity = Gravity.CENTER
+            setPadding(dp(7), 0, dp(7), 0)
+            contentDescription = hint
+            if (action != null) {
+                typeface = icons
+                textSize = 16f
+                setOnClickListener { action() }
+            }
         }
-        return HorizontalScrollView(this).apply {
+        val problems = item("", "Error dan warning")
+        val position = item("", "Posisi kursor")
+        testButton = item("\uEA85", "Terminal") { openTerminal() }
+        val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
-            isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
-            addView(row, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(problems, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(position, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(item("\uEAE2", "Undo") { editor.undo() })
+            addView(item("\uEBB0", "Redo") { editor.redo() })
+            addView(item("\uEA73", "Rename symbol") { renameSymbol() })
+            addView(testButton)
         }
+        val found = ArrayList<DiagnosticRegion>()
+        bar.post(object : Runnable {
+            override fun run() {
+                found.clear()
+                val tab = active
+                if (tab != null) editor.diagnostics?.queryInRegion(found, 0, editor.text.length)
+                val errors = found.count { it.severity == DiagnosticRegion.SEVERITY_ERROR }
+                val warnings = found.count { it.severity == DiagnosticRegion.SEVERITY_WARNING }
+                problems.text = "\u2297 $errors   \u26A0 $warnings"
+                position.text = if (tab == null) "" else
+                    "Ln ${editor.cursor.leftLine + 1}, Col ${editor.cursor.leftColumn + 1}  ${tab.file.extension.uppercase()}"
+                bar.postDelayed(this, 500)
+            }
+        })
+        return bar
     }
 
     private fun buildDrawer(codicon: Typeface): FrameLayout {
@@ -440,6 +484,74 @@ class MainActivity : Activity() {
         renderTabs()
     }
 
+    /** Mengganti nama simbol di bawah kursor di semua file yang dilaporkan server. */
+    private fun renameSymbol() {
+        val tab = active ?: return toast("Belum ada file terbuka")
+        if (editor.editorLanguage !is LspLanguage) return toast("Rename belum tersedia untuk file ini")
+        val line = editor.cursor.leftLine
+        val column = editor.cursor.leftColumn
+        val text = editor.text.getLineString(line)
+        fun part(c: Char) = c.isLetterOrDigit() || c == '_' || c == '$'
+        var start = column
+        var end = column
+        while (start > 0 && part(text[start - 1])) start--
+        while (end < text.length && part(text[end])) end++
+        if (start == end) return toast("Taruh kursor di nama yang mau diganti")
+        val old = text.substring(start, end)
+        val input = EditText(this).apply {
+            setText(old)
+            isSingleLine = true
+            selectAll()
+        }
+        AlertDialog.Builder(this).setTitle("Rename $old").setView(input)
+            .setPositiveButton("Rename") { _, _ ->
+                val name = input.text.toString().trim()
+                // Server membaca file lain dari disk, jadi semua tab disimpan dulu
+                if (name.isEmpty() || name == old || !saveAll()) return@setPositiveButton
+                val before = editor.text.toString()
+                lsp.rename(tab.file, line, column, name) { result ->
+                    val changes = result.getOrNull()?.let(Rename::changes).orEmpty()
+                    when {
+                        result.isFailure -> toast("Rename gagal: ${result.exceptionOrNull()?.message}")
+                        active !== tab || editor.text.toString() != before -> toast("Rename dibatalkan: file berubah")
+                        changes.isEmpty() -> toast("Simbol ini tidak bisa di-rename")
+                        changes.keys.any { "/node_modules/" in it.path } ->
+                            toast("Rename dibatalkan: menyentuh node_modules")
+                        changes.size == 1 -> applyRename(changes)
+                        else -> AlertDialog.Builder(this)
+                            .setTitle("Ubah ${changes.size} file?")
+                            .setMessage(changes.keys.joinToString("\n") { it.name })
+                            .setPositiveButton("Ubah") { _, _ -> applyRename(changes) }
+                            .setNegativeButton("Batal", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** File terbuka diubah lewat tabnya (bisa di-undo), file lain langsung di disk. */
+    private fun applyRename(changes: Map<File, List<TextEdit>>) {
+        val failed = mutableListOf<String>()
+        for ((file, edits) in changes) {
+            val tab = tabs.find { it.file.canonicalPath == file.canonicalPath }
+            runCatching {
+                if (tab != null) {
+                    Rename.apply(if (tab === active) editor.text else tab.content, edits)
+                    check(save(tab))
+                } else {
+                    val content = Content(
+                        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.readBytes())).toString()
+                    )
+                    Rename.apply(content, edits)
+                    file.writeText(content.toString())
+                }
+            }.onFailure { failed.add(file.name) }
+        }
+        toast(if (failed.isEmpty()) "Rename selesai" else "Gagal diubah: ${failed.joinToString()}")
+    }
+
     private fun updateDirty() {
         val tab = active ?: return
         val dirty = editor.text.toString() != tab.saved
@@ -501,7 +613,15 @@ class MainActivity : Activity() {
         val storage = Environment.getExternalStorageDirectory().path + "/"
         val path = if (file.path.startsWith(home)) "Home/" + file.path.removePrefix(home)
         else file.path.removePrefix(storage)
-        crumbs.text = path.replace("/", "  \u203A  ")
+        val text = SpannableStringBuilder(path.substringBeforeLast('/', "").replace("/", "  \u203A  "))
+        if (text.isNotEmpty()) text.append("  \u203A  ")
+        FileBadge.of(file)?.let { (badge, color) ->
+            val start = text.length
+            text.append(badge)
+            text.setSpan(ForegroundColorSpan(color), start, text.length, 0)
+            text.append("  ")
+        }
+        crumbs.text = text.append(file.name)
     }
 
     private fun renderTabs() {
@@ -517,7 +637,16 @@ class MainActivity : Activity() {
             val name = if (twin) "${tab.file.parentFile?.name}/${tab.file.name}" else tab.file.name
             val item = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                if (tab === active) setBackgroundColor(Color.parseColor("#0B0C0F"))
+                if (tab === active) background = LayerDrawable(
+                    arrayOf(ColorDrawable(Color.parseColor("#746EF2")), ColorDrawable(Color.parseColor("#0B0C0F")))
+                ).apply { setLayerInset(1, 0, dp(2), 0, 0) }
+                FileBadge.of(tab.file)?.let { (badge, color) ->
+                    addView(label(badge, 12f).apply {
+                        setTextColor(color)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(12), 0, 0, 0)
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }
                 addView(label(name, 14f).apply {
                     isSingleLine = true
                     setPadding(dp(12), 0, dp(4), 0)

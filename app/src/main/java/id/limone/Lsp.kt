@@ -16,6 +16,11 @@ import io.github.rosemoe.sora.lsp.editor.completion.CompletionItemProvider
 import io.github.rosemoe.sora.lsp.requests.Timeout
 import io.github.rosemoe.sora.lsp.requests.Timeouts
 import io.github.rosemoe.sora.widget.CodeEditor
+import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.RenameParams
+import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.WorkspaceEdit
+import java.util.concurrent.TimeUnit
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -263,6 +268,18 @@ class Lsp(
             .apply { environment().putAll(bootstrap.processEnvironment()) }.start()
         process.inputStream.bufferedReader().forEachLine(log)
         return process.waitFor()
+    }
+
+    /** Meminta perubahan rename ke server bahasa. [done] dipanggil di UI thread. */
+    fun rename(file: File, line: Int, column: Int, newName: String, done: (Result<WorkspaceEdit?>) -> Unit) {
+        val current = document ?: return done(Result.failure(IllegalStateException("IntelliSense belum tersambung")))
+        val params = RenameParams(
+            TextDocumentIdentifier(file.toURI().toString()), Position(line, column), newName
+        )
+        thread {
+            val result = runCatching { current.requestManager?.rename(params)?.get(10, TimeUnit.SECONDS) }
+            activity.runOnUiThread { done(result) }
+        }
     }
 
     /** Menutup semua popup: dipakai saat tampilan lain menutupi editor. */

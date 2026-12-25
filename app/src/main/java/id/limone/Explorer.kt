@@ -1,5 +1,6 @@
 package id.limone
 
+import android.graphics.drawable.GradientDrawable
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -91,9 +92,16 @@ class Explorer(
         addView(header, LayoutParams(MATCH_PARENT, dp(48)))
         workspace.setOnClickListener { chooseWorkspace() }
         workspace.setSingleLine(true)
-        addView(workspace, LayoutParams(MATCH_PARENT, dp(36)))
+        val card = pill("#1E2227", 10).apply {
+            addView(icon("\uEA83"), LayoutParams(dp(36), MATCH_PARENT))
+            addView(workspace, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(icon("\uEAB4"), LayoutParams(dp(36), MATCH_PARENT))
+            setOnClickListener { chooseWorkspace() }
+        }
+        addView(card, spaced())
         val search = EditText(activity).apply {
-            hint = "Cari file atau folder..."
+            hint = "Cari file... (Ctrl+P)"
+            background = null
             textSize = 14f
             setTextColor(Color.parseColor("#E6E8EE"))
             setHintTextColor(Color.parseColor("#8A8F9C"))
@@ -107,7 +115,11 @@ class Explorer(
                 }
             })
         }
-        addView(search, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val field = pill("#303238", 22).apply {
+            addView(icon("\uEA6D"), LayoutParams(dp(36), MATCH_PARENT))
+            addView(search, LayoutParams(0, MATCH_PARENT, 1f))
+        }
+        addView(field, spaced())
         // Geser mendatar dan tegak; baris selebar isi terpanjang
         val wide = HorizontalScrollView(activity).apply {
             isFillViewport = true
@@ -136,7 +148,7 @@ class Explorer(
         expanded.clear()
         selected = null
         prefs.edit().putString("root", dir.path).apply()
-        workspace.text = "Workspace: " + (if (dir == home) "Home aplikasi" else dir.name) + " \u25BE"
+        workspace.text = "Workspace: " + (if (dir == home) "Home aplikasi" else dir.name)
         refresh()
     }
 
@@ -564,7 +576,14 @@ class Explorer(
         if (file.isDirectory) {
             addView(View(activity).apply { setBackgroundResource(R.drawable.ic_folder) }, LayoutParams(dp(20), dp(16)))
         } else {
-            addView(icon(fileGlyph(file)), LayoutParams(dp(20), MATCH_PARENT))
+            val badge = FileBadge.of(file)
+            val mark = if (badge == null) icon(fileGlyph(file)) else text(badge.first, 11f).apply {
+                setTextColor(badge.second)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 0)
+            }
+            addView(mark, LayoutParams(dp(24), MATCH_PARENT))
         }
         addView(text(name, if (mode == COMPACT) 12f else 14f).apply { isSingleLine = true }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         if (showInfo) {
@@ -801,6 +820,16 @@ class Explorer(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(8), 0)
     }
+
+    private fun pill(color: String, radius: Int) = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor(color))
+            cornerRadius = dp(radius).toFloat()
+        }
+    }
+
+    private fun spaced() = LayoutParams(MATCH_PARENT, dp(44)).apply { setMargins(dp(10), 0, dp(10), dp(8)) }
 
     private fun icon(glyph: String) = text(glyph, 16f).apply {
         typeface = icons
