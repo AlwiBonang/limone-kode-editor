@@ -130,3 +130,4 @@
 - Build t5d-11 gagal di `:app:compileReleaseKotlin` (`Explorer.kt`: `typeface` dipakai pada `LinearLayout`). Diperbaiki, tinggi baris juga dibetulkan. Belum di-build ulang.
 - Pengguna: "Selanjutnya" (hasil build t5d-12 belum dilaporkan). Kartu Terminal di Settings ditulis (ukuran font, tombol tambahan). Belum di-build, belum diuji.
 - Pengguna: t5d-13 "Sudah" (lolos build dan terpasang). Ditulis: Settings > Font (JetBrains Mono, monospace sistem, impor .ttf/.otf) dan Tombol pintasan (teks, jumlah baris, sembunyikan, bawaan). Belum di-build, belum diuji. Berikutnya: menu tekan-lama Explorer.
+- Pengguna: t5d-14 "Sudah". Menu tekan-lama Explorer dibuat seperti acuan (ikon codicon, garis kelompok, Pin ke Favorit). Belum di-build, belum diuji; bentuk ikon perlu dicek di HP.

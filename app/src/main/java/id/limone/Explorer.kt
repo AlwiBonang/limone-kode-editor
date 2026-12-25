@@ -622,24 +622,23 @@ class Explorer(
 
     private fun menu(file: File) {
         val items = mutableListOf("Rename", "Copy", "Cut", "Delete")
-        items.add(if (file.path in favorites()) "Hapus dari Favorit" else "Tambah ke Favorit")
+        items.add(if (file.path in favorites()) "Lepas dari Favorit" else "Pin ke Favorit")
         if (file.isDirectory) {
             items.addAll(0, listOf("New File", "New Folder"))
             if (clip != null) items.add("Paste")
         } else {
-            items.addAll(0, listOf("Buka", "Buka di Tab Baru", "Buka dengan"))
+            items.addAll(0, listOf("Buka", "Buka di Tab Baru", "Buka dengan..."))
         }
         if (inStorage(file)) items.add("Reveal in Storage")
         items.add("Properties")
-        AlertDialog.Builder(activity).setTitle(file.name)
-            .setItems(items.toTypedArray()) { _, i ->
-                when (items[i]) {
+        showMenu(items) { choice ->
+                when (choice) {
                     "Buka", "Buka di Tab Baru" -> {
                         selected = file.path
                         open(file)
                         refresh()
                     }
-                    "Buka dengan" -> openWith(file)
+                    "Buka dengan..." -> openWith(file)
                     "Reveal in Storage" -> revealInStorage(file)
                     "Properties" -> properties(file)
                     "New File" -> create(file, false)
@@ -648,13 +647,64 @@ class Explorer(
                     "Delete" -> confirmDelete(file)
                     "Copy", "Cut" -> {
                         clip = file
-                        cut = items[i] == "Cut"
+                        cut = choice == "Cut"
                         toast("Tekan lama folder tujuan lalu Paste, atau pakai menu opsi")
                     }
                     "Paste" -> paste(file)
-                    "Tambah ke Favorit", "Hapus dari Favorit" -> toggleFavorite(file)
+                    "Pin ke Favorit", "Lepas dari Favorit" -> toggleFavorite(file)
                 }
-            }.show()
+        }
+    }
+
+    /** Menu konteks seperti di docs/referensi/explorer.png: ikon, teks, dan garis antar kelompok. */
+    private fun showMenu(items: List<String>, choose: (String) -> Unit) {
+        val dialog = AlertDialog.Builder(activity).create()
+        val list = LinearLayout(activity).apply {
+            orientation = VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        var last = 0
+        items.forEach { name ->
+            val (glyph, group) = when (name) {
+                "Buka" -> "\uEA94" to 1
+                "Buka di Tab Baru" -> "\uEA60" to 1
+                "Buka dengan..." -> "\uEB14" to 1
+                "New File" -> "\uEA7F" to 2
+                "New Folder" -> "\uEA80" to 2
+                "Rename" -> "\uEA73" to 3
+                "Copy" -> "\uEBCC" to 3
+                "Cut" -> "\u2702" to 3
+                "Paste" -> "\uEAC0" to 3
+                "Delete" -> "\uEA81" to 4
+                "Reveal in Storage" -> "\uEAF7" to 5
+                "Properties" -> "\uEA74" to 6
+                else -> "\uEA6A" to 5
+            }
+            if (last != 0 && group != last) list.addView(View(activity).apply {
+                setBackgroundColor(Color.parseColor("#2A2F3A"))
+            }, LayoutParams(MATCH_PARENT, 1).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) })
+            last = group
+            list.addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), 0, dp(12), 0)
+                addView(icon(glyph), LayoutParams(dp(36), MATCH_PARENT))
+                addView(text(name, 14f), LayoutParams(0, MATCH_PARENT, 1f))
+                setOnClickListener {
+                    dialog.dismiss()
+                    choose(name)
+                }
+            }, LayoutParams(MATCH_PARENT, dp(38)))
+        }
+        dialog.setView(android.widget.ScrollView(activity).apply { addView(list) })
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.parseColor("#15191F"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(1, Color.parseColor("#2A2F3A"))
+            })
+            setLayout(dp(230), WRAP_CONTENT)
+        }
     }
 
     private fun openWith(file: File) {
