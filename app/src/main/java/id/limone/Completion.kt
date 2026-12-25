@@ -132,7 +132,7 @@ class CompletionCache : AsyncEventListener() {
         val before = if (start > 0) source[start - 1] else ' '
         // Di CSS, ':' juga pemicu supaya nilai properti langsung muncul
         val css = uri.substringAfterLast('.').lowercase() in STYLES
-        // Di daftar kelas Tailwind, "-", ":" dan spasi juga memunculkan saran, dan angka boleh di depan
+        // Di daftar kelas Tailwind, "-" dan ":" juga memunculkan saran, dan angka boleh di depan
         val classes = ClassContext.matches(source.substring(0, position.column))
         if (length == 0 && before !in TRIGGERS && !(css && before == ':') &&
             !(classes && before in ClassContext.TRIGGERS)
