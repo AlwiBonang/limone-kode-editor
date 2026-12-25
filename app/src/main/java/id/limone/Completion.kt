@@ -140,7 +140,9 @@ class CompletionCache : AsyncEventListener() {
         if (!classes && length > 0 && source[start].isDigit()) return
 
         val head = source.substring(0, start)
-        val servers = editor.requestManagers
+        // Di daftar kelas hanya Tailwind yang ditanya, supaya tidak menunggu TypeScript
+        val all = editor.requestManagers
+        val servers = all.filter { classes && isTailwind(it) }.ifEmpty { all }
         val used = synchronized(this) {
             val current = entry?.takeIf { it.uri == uri && it.line == position.line && it.head == head }
                 ?: Entry(uri, position.line, start, head).also { entry = it }
@@ -177,6 +179,11 @@ class CompletionCache : AsyncEventListener() {
         column = position.column
         wordLength = length
         context.put("completion-items", items)
+    }
+
+    private fun isTailwind(server: RequestManager): Boolean {
+        val triggers = server.capabilities?.completionProvider?.triggerCharacters ?: return false
+        return "-" in triggers && "[" in triggers
     }
 
     private fun request(

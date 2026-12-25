@@ -39,7 +39,9 @@ const toClient = (message) => write(process.stdout, message)
 
 const documents = new Map() // uri -> baris
 const pending = new Map() // id permintaan -> keterangan
-let cache = null
+let cache = null // daftar kelas proyek; sama di semua posisi className
+const CLASSES = /(\bclass(Name)?\s*=\s*\{?\s*(["'`])(?:(?!\3).)*$)|(@apply\s[^;{}]*$)/
+let ownId = 0
 
 function change(uri, edit) {
   if (!edit.range) return documents.set(uri, edit.text.split('\n'))
@@ -77,19 +79,63 @@ function filtered(items, start, line, character, typed) {
   }
 }
 
+/** Kata kelas di depan kursor; null bila bukan daftar kelas atau perlu jawaban khusus server. */
+function word(uri, position) {
+  const before = lineAt(uri, position.line).slice(0, position.character)
+  if (!CLASSES.test(before)) return null
+  const typed = /[^\s"'`{}]*$/.exec(before)[0]
+  // Nilai bebas dan opasitas ("bg-[", "bg-red-500/") punya daftar sendiri
+  return /[\[\]()\/]/.test(typed) ? null : { typed, start: before.length - typed.length }
+}
+
 function fromCache(uri, position) {
-  if (!cache || cache.uri !== uri || cache.line !== position.line || position.character < cache.start ||
-      Date.now() - cache.time > 30000) return null
-  const text = lineAt(uri, position.line)
-  const typed = text.slice(cache.start, position.character)
-  if (text.slice(0, cache.start) !== cache.head || /[\s"'`]/.test(typed)) return null
-  return filtered(cache.items, cache.start, position.line, position.character, typed)
+  const at = word(uri, position)
+  if (!cache || !at || cache.ext !== uri.split('.').pop()) return null
+  // Daftar lama tetap dipakai, lalu diperbarui di belakang layar
+  if (Date.now() - cache.time > 60000) load(uri, position)
+  // Setelah "hover:" yang disaring hanya bagian sesudah titik dua
+  const colon = at.typed.lastIndexOf(':') + 1
+  return filtered(cache.items, at.start + colon, position.line, position.character, at.typed.slice(colon))
+}
+
+function remember(uri, items) {
+  cache = { ext: uri.split('.').pop(), items, time: Date.now() }
+}
+
+/** Permintaan milik perantara sendiri, supaya daftar sudah siap sebelum pengguna mengetik. */
+function load(uri, position) {
+  if (cache) cache.time = Date.now()
+  const id = `limone-${++ownId}`
+  pending.set(id, { uri, position, own: true })
+  toServer({ jsonrpc: '2.0', id, method: 'textDocument/completion', params: { textDocument: { uri }, position } })
+}
+
+/** Posisi tepat sesudah tanda kutip className pertama di file. */
+function firstClassList(uri) {
+  const lines = documents.get(uri) || []
+  for (let line = 0; line < lines.length; line++) {
+    const found = /\bclass(Name)?\s*=\s*\{?\s*["'`]/.exec(lines[line])
+    if (found) return { line, character: found.index + found[0].length }
+  }
+  return null
+}
+
+let warming = null // file yang menunggu daftar pertama
+function warm() {
+  if (cache || !warming) return
+  const position = firstClassList(warming)
+  if (position) load(warming, position)
 }
 
 reader(process.stdin, (message) => {
   const { method, params, id } = message
   if (method === 'textDocument/didOpen') {
     documents.set(params.textDocument.uri, params.textDocument.text.split('\n'))
+    toServer(message)
+    warming = params.textDocument.uri
+    // Server perlu waktu memuat proyek, jadi dicoba beberapa kali
+    ;[500, 3000, 8000].forEach((delay) => setTimeout(warm, delay))
+    return
   } else if (method === 'textDocument/didChange') {
     params.contentChanges.forEach((edit) => change(params.textDocument.uri, edit))
   } else if (method === 'textDocument/didClose') {
@@ -123,17 +169,15 @@ reader(child.stdout, (message) => {
       const items = Array.isArray(result) ? result : result.items
       if (items && items.length) {
         const { uri, position } = request
+        // Hanya daftar lengkap yang disimpan, bukan daftar khusus seperti isi "bg-["
+        if (items.length > 1000 && word(uri, position)) remember(uri, items)
         const edit = items[0].textEdit
         const range = edit && (edit.range || edit.insert)
         const start = range ? range.start.character : position.character
-        cache = {
-          uri, items, start, line: position.line,
-          head: lineAt(uri, position.line).slice(0, start), time: Date.now()
-        }
         const typed = lineAt(uri, position.line).slice(start, position.character)
         message.result = filtered(items, start, position.line, position.character, typed)
       }
     }
   }
-  toClient(message)
+  if (!request || !request.own) toClient(message)
 })
