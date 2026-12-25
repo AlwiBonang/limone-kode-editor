@@ -109,6 +109,7 @@ class Lsp(
     private var hinted = false
     private val tsxAsked = HashSet<String>()
     private val completions = CompletionCache()
+    private val semantic = SemanticColors(editor)
 
     init {
         editor.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> completions.onEdit(event) }
@@ -322,6 +323,7 @@ class Lsp(
         wanted = null
         popup.reset()
         completions.clear()
+        semantic.reset()
         val old = document ?: return
         document = null
         runCatching { old.dispose() }.onFailure { Log.w(TAG, "Gagal menutup dokumen", it) }
@@ -435,7 +437,7 @@ class Lsp(
         val tailwindExt = file.extension.takeIf { defineTailwind(current, file) }
         val next = current.project.createEditor(file.path, id)
         document = next
-        next.wrapperLanguage = Syntax.language(file)
+        next.wrapperLanguage = semantic.wrap(Syntax.language(file))
         // Di sora 0.24.7 garis error hanya digambar bila inlay hint aktif
         next.isEnableInlayHint = true
         next.editor = editor
@@ -454,7 +456,10 @@ class Lsp(
             }
             activity.runOnUiThread {
                 if (document !== next) return@runOnUiThread
-                if (ok) decorate(next) else toast("IntelliSense tidak tersambung")
+                if (ok) {
+                    decorate(next)
+                    semantic.start(next, file)
+                } else toast("IntelliSense tidak tersambung")
             }
         }
     }
