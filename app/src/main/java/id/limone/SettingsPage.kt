@@ -18,10 +18,13 @@ import android.widget.TextView
 
 /** Semua pilihan yang disimpan di HP. */
 object Prefs {
+    const val DEFAULT_KEYS = "Tab Esc \u2190 \u2192 \u2191 \u2193 { } < > ( ) / = \" '"
     private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     fun flag(context: Context, key: String, default: Boolean = false) = prefs(context).getBoolean(key, default)
     fun number(context: Context, key: String, default: Int) = prefs(context).getInt(key, default)
     fun set(context: Context, key: String, value: Boolean) = prefs(context).edit().putBoolean(key, value).apply()
+    fun text(context: Context, key: String, default: String) = prefs(context).getString(key, default) ?: default
+    fun set(context: Context, key: String, value: String) = prefs(context).edit().putString(key, value).apply()
     fun set(context: Context, key: String, value: Int) = prefs(context).edit().putInt(key, value).apply()
 }
 
@@ -32,7 +35,8 @@ class SettingsPage(
     private val applyEditor: () -> Unit,
     private val restart: () -> Unit,
     private val servers: () -> List<Pair<String, Boolean>>,
-    private val install: (String) -> Unit
+    private val install: (String) -> Unit,
+    private val importFont: () -> Unit
 ) : LinearLayout(context) {
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
     private var query = ""
@@ -81,10 +85,12 @@ class SettingsPage(
         body.removeAllViews()
         section("Editor", listOf(
             "Ukuran font" to stepper("fontSize", 14) { applyEditor() },
+            "Font" to value("${FONTS[Prefs.number(context, "font", 0)]}  \u203A") { chooseFont() },
             "Tab size" to value("${Prefs.number(context, "tabSize", 4)}  \u203A") { chooseTab() },
             "Word wrap" to toggle("wordWrap", false) { applyEditor() },
             "Simpan otomatis" to toggle("autoSave", false) {},
-            "Format saat simpan" to toggle("formatOnSave", false) {}
+            "Format saat simpan" to toggle("formatOnSave", false) {},
+            "Tombol pintasan" to value("${keyCount()}  \u203A") { editKeys() }
         ))
         section("Language server", listOf(
             "Autocomplete LSP" to toggle("lsp", true) { restart() },
@@ -162,6 +168,41 @@ class SettingsPage(
         setOnClickListener { action() }
     }
 
+    private fun keyCount(): String {
+        if (Prefs.number(context, "keyRows", 2) == 0) return "Disembunyikan"
+        val keys = Prefs.text(context, "keys", Prefs.DEFAULT_KEYS).split(Regex("\\s+"))
+        return "${keys.count { it.isNotEmpty() }} tombol"
+    }
+
+    private fun chooseFont() {
+        AlertDialog.Builder(context).setTitle("Font").setItems(arrayOf(FONTS[0], FONTS[1], "Impor .ttf / .otf")) { _, i ->
+            if (i == 2) importFont() else {
+                Prefs.set(context, "font", i)
+                applyEditor()
+                render()
+            }
+        }.show()
+    }
+
+    private fun editKeys() {
+        val input = EditText(context).apply { setText(Prefs.text(context, "keys", Prefs.DEFAULT_KEYS)) }
+        fun save(keys: String, rows: Int) {
+            Prefs.set(context, "keys", keys)
+            Prefs.set(context, "keyRows", rows)
+            applyEditor()
+            render()
+        }
+        AlertDialog.Builder(context).setTitle("Tombol pintasan (pisahkan dengan spasi)").setView(input)
+            .setPositiveButton("Lanjut") { _, _ ->
+                val rows = arrayOf("Sembunyikan", "1 baris", "2 baris", "3 baris")
+                AlertDialog.Builder(context).setTitle("Jumlah baris")
+                    .setItems(rows) { _, i -> save(input.text.toString(), i) }.show()
+            }
+            .setNeutralButton("Bawaan") { _, _ -> save(Prefs.DEFAULT_KEYS, 2) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
     private fun chooseTab() {
         val sizes = arrayOf("2", "4", "8")
         AlertDialog.Builder(context).setTitle("Tab size").setItems(sizes) { _, index ->
@@ -193,6 +234,8 @@ class SettingsPage(
         setColor(Color.parseColor(color))
         cornerRadius = dp(radius).toFloat()
     }
+
+    private val FONTS get() = arrayOf("JetBrains Mono", "Monospace sistem", "Impor")
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

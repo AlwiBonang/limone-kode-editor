@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     private lateinit var lsp: Lsp
     private lateinit var outline: Outline
     private lateinit var settings: SettingsPage
+    private val FONT_REQUEST = 41
     private val autoSave = Runnable { active?.let { save(it) } }
     private val checkDirty = Runnable { updateDirty() }
 
@@ -180,7 +181,7 @@ class MainActivity : Activity() {
         })
         // Di atas Recent Files, seperti di acuan
         explorer.addView(outline, explorer.childCount - 1)
-        settings = SettingsPage(this, ::applyEditorPrefs, ::restartServer, lsp::servers) { name ->
+        settings = SettingsPage(this, ::applyEditorPrefs, ::restartServer, lsp::servers, ::importFont) { name ->
             settings.visibility = View.GONE
             lsp.install(name, explorer.workspaceDir)
         }
@@ -215,34 +216,64 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#15191F"))
             visibility = View.GONE
         }
-        fun press(code: Int) {
-            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-        var row = LinearLayout(this)
-        var count = 0
-        fun key(value: String, hint: String = value, action: () -> Unit = { editor.insertText(value, 1) }) {
-            if (count++ % 8 == 0) {
-                row = LinearLayout(this)
-                rows.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
-            val button = label(value, 15f).apply {
-                typeface = editor.typefaceText
-                gravity = Gravity.CENTER
-                contentDescription = hint
-                setPadding(0, 0, 0, 0)
-                setOnClickListener { action() }
-            }
-            row.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        }
-        key("Tab") { editor.insertText("\t", 1) }
-        key("Esc") { press(KeyEvent.KEYCODE_ESCAPE) }
-        key("\u2190", "Kiri") { press(KeyEvent.KEYCODE_DPAD_LEFT) }
-        key("\u2192", "Kanan") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        key("\u2191", "Atas") { press(KeyEvent.KEYCODE_DPAD_UP) }
-        key("\u2193", "Bawah") { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        listOf("{", "}", "<", ">", "(", ")", "/", "=", "\"", "'").forEach { key(it) }
         return rows
+    }
+
+    /** Mengisi baris tombol pintasan sesuai pilihan di Settings; 0 baris = disembunyikan. */
+    private fun fillKeys() {
+        keys.removeAllViews()
+        val rows = Prefs.number(this, "keyRows", 2)
+        val names = Prefs.text(this, "keys", Prefs.DEFAULT_KEYS).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        keys.layoutParams = keys.layoutParams.apply { height = dp(44) * rows }
+        if (rows == 0 || names.isEmpty()) return
+        val perRow = (names.size + rows - 1) / rows
+        val codes = mapOf(
+            "Esc" to KeyEvent.KEYCODE_ESCAPE, "\u2190" to KeyEvent.KEYCODE_DPAD_LEFT,
+            "\u2192" to KeyEvent.KEYCODE_DPAD_RIGHT, "\u2191" to KeyEvent.KEYCODE_DPAD_UP,
+            "\u2193" to KeyEvent.KEYCODE_DPAD_DOWN
+        )
+        names.chunked(perRow).forEach { chunk ->
+            val row = LinearLayout(this)
+            keys.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            chunk.forEach { name ->
+                val button = label(name, 15f).apply {
+                    typeface = editor.typefaceText
+                    gravity = Gravity.CENTER
+                    setPadding(0, 0, 0, 0)
+                    setOnClickListener {
+                        val code = codes[name]
+                        if (code != null) {
+                            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                        } else editor.insertText(if (name == "Tab") "\t" else name, 1)
+                    }
+                }
+                row.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+        }
+    }
+
+    /** Memilih file .ttf atau .otf untuk dijadikan font editor. */
+    private fun importFont() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        startActivityForResult(intent, FONT_REQUEST)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != FONT_REQUEST) return super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        val temp = File(cacheDir, "font.tmp")
+        val loaded = runCatching {
+            contentResolver.openInputStream(uri)!!.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            // File yang bukan font dilempar di sini, font lama tetap dipakai
+            Typeface.Builder(temp).build()!!
+            temp.copyTo(File(filesDir, "font.ttf"), overwrite = true)
+        }.isSuccess
+        if (!loaded) return toast("File itu bukan font yang bisa dibaca")
+        Prefs.set(this, "font", 2)
+        applyEditorPrefs()
+        settings.open()
     }
 
     /** Baris status: jumlah error dan warning, posisi kursor, bahasa, lalu tombol aksi. */
@@ -401,6 +432,15 @@ class MainActivity : Activity() {
     }
 
     private fun applyEditorPrefs() {
+        val imported = File(filesDir, "font.ttf")
+        val font = when {
+            Prefs.number(this, "font", 0) == 1 -> Typeface.MONOSPACE
+            Prefs.number(this, "font", 0) == 2 && imported.isFile -> Typeface.createFromFile(imported)
+            else -> Typeface.createFromAsset(assets, "fonts/JetBrainsMono-Regular.ttf")
+        }
+        editor.setTypefaceText(font)
+        editor.setTypefaceLineNumber(font)
+        fillKeys()
         editor.setTextSize(Prefs.number(this, "fontSize", 14).toFloat())
         editor.tabWidth = Prefs.number(this, "tabSize", 4)
         editor.isWordwrap = Prefs.flag(this, "wordWrap")
