@@ -80,7 +80,7 @@ class SettingsPage(
     private fun render() {
         body.removeAllViews()
         section("Editor", listOf(
-            "Ukuran font" to stepper(),
+            "Ukuran font" to stepper("fontSize", 14) { applyEditor() },
             "Tab size" to value("${Prefs.number(context, "tabSize", 4)}  \u203A") { chooseTab() },
             "Word wrap" to toggle("wordWrap", false) { applyEditor() },
             "Simpan otomatis" to toggle("autoSave", false) {},
@@ -93,6 +93,10 @@ class SettingsPage(
             name to if (installed) value("Terpasang  \u22EF") { confirmRestart(name) }
             else value("Pasang") { install(name) }.apply { setTextColor(Color.parseColor("#A8A4FF")) }
         })
+        section("Terminal", listOf(
+            "Ukuran font" to stepper("termFont", 12) {},
+            "Tombol tambahan" to toggle("termKeys", true) {}
+        ))
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         section("Tentang", listOf("Versi, lisensi, atribusi" to value("$version  \u203A") { about(version) }))
     }
@@ -125,14 +129,14 @@ class SettingsPage(
         })
     }
 
-    private fun stepper() = LinearLayout(context).apply {
+    private fun stepper(key: String, default: Int, changed: () -> Unit) = LinearLayout(context).apply {
         background = round("#1F222A", 8)
-        val number = value("${Prefs.number(context, "fontSize", 14)}") {}
+        val number = value("${Prefs.number(context, key, default)}") {}
         fun change(by: Int) {
-            val size = (Prefs.number(context, "fontSize", 14) + by).coerceIn(8, 32)
-            Prefs.set(context, "fontSize", size)
+            val size = (Prefs.number(context, key, default) + by).coerceIn(8, 32)
+            Prefs.set(context, key, size)
             number.text = "$size"
-            applyEditor()
+            changed()
         }
         addView(value("\u2212") { change(-1) }.apply { contentDescription = "Perkecil font" })
         addView(number)

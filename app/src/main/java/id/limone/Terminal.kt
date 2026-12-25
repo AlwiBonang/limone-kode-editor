@@ -1,5 +1,6 @@
 package id.limone
 
+import kotlin.math.roundToInt
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -41,7 +42,8 @@ class Terminal(
     private val session: TerminalSession? get() = active?.session
     private val tabs = LinearLayout(activity)
     private var directory: File? = null
-    private var textSize = dp(13)
+    private var textSize = dp(Prefs.number(activity, "termFont", 12))
+    private lateinit var keyBar: HorizontalScrollView
     private var ctrl = false
     private var alt = false
     private val ctrlKey: TextView
@@ -94,16 +96,20 @@ class Terminal(
         listOf("/", "-", "|", "~").forEach { symbol ->
             key(symbol) { view.inputCodePoint(symbol[0].code, false, false) }
         }
-        addView(HorizontalScrollView(activity).apply {
+        keyBar = HorizontalScrollView(activity).apply {
             setBackgroundColor(Color.parseColor("#11141D"))
             addView(keys, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-        }, LayoutParams(MATCH_PARENT, dp(44)))
+        }
+        addView(keyBar, LayoutParams(MATCH_PARENT, dp(44)))
     }
 
     /** Sesi baru mulai di folder [dir]; sesi yang sudah ada dipakai lagi. */
     fun show(dir: File) {
         directory = dir
         visibility = View.VISIBLE
+        textSize = dp(Prefs.number(activity, "termFont", 12))
+        view.setTextSize(textSize)
+        keyBar.visibility = if (Prefs.flag(activity, "termKeys", true)) View.VISIBLE else View.GONE
         if (sessions.isEmpty()) add()
         view.requestFocus()
         keyboard(true)
@@ -252,6 +258,8 @@ class Terminal(
         if (scale in 0.9f..1.1f) return scale
         textSize = (textSize + if (scale > 1f) 2 else -2).coerceIn(dp(8), dp(28))
         view.setTextSize(textSize)
+        // Hasil cubit disimpan supaya sama dengan angka di Settings
+        Prefs.set(activity, "termFont", (textSize / activity.resources.displayMetrics.density).roundToInt())
         return 1f
     }
 
