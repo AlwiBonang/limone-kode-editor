@@ -216,12 +216,11 @@ class Explorer(
     private fun renderRecent() {
         recentList.removeAllViews()
         recentList.addView(section("\uEA82", "Recent Files", showRecent).apply {
-            typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showRecent = !showRecent
                 renderRecent()
             }
-        }, LayoutParams(MATCH_PARENT, dp(36)))
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (!showRecent) return
         val files = recentFiles().filter { it.isFile }
         if (files.isEmpty()) recentList.addView(text("Belum ada", 13f))
@@ -257,12 +256,11 @@ class Explorer(
         favoriteList.removeAllViews()
         if (favorites().isEmpty()) return
         favoriteList.addView(section("\uEB59", "Favorit", showFavorites).apply {
-            typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showFavorites = !showFavorites
                 renderFavorites()
             }
-        }, LayoutParams(MATCH_PARENT, dp(36)))
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (!showFavorites) return
         val files = favorites().map(::File).filter { it.exists() }
         if (files.isEmpty()) favoriteList.addView(text("Tekan lama file atau folder untuk menambah", 13f))
