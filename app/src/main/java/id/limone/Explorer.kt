@@ -216,7 +216,6 @@ class Explorer(
     private fun renderRecent() {
         recentList.removeAllViews()
         recentList.addView(section("\uEA82", "Recent Files", showRecent).apply {
-            typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showRecent = !showRecent
                 renderRecent()
@@ -257,7 +256,6 @@ class Explorer(
         favoriteList.removeAllViews()
         if (favorites().isEmpty()) return
         favoriteList.addView(section("\uEB59", "Favorit", showFavorites).apply {
-            typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 showFavorites = !showFavorites
                 renderFavorites()
@@ -831,7 +829,9 @@ class Explorer(
         addView(LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(icon(glyph), LayoutParams(dp(40), MATCH_PARENT))
-            addView(text(title, 14f), LayoutParams(0, MATCH_PARENT, 1f))
+            addView(text(title, 14f).apply {
+                typeface = Typeface.DEFAULT_BOLD
+            }, LayoutParams(0, MATCH_PARENT, 1f))
             addView(icon(if (open) "\uEAB4" else "\uEAB6"), LayoutParams(dp(40), MATCH_PARENT))
         }, LayoutParams(MATCH_PARENT, dp(44)))
     }
