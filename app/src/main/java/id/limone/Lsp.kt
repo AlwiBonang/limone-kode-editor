@@ -188,7 +188,7 @@ class Lsp(
 
     /** Dipanggil setelah isi file terpasang di editor. */
     fun attach(file: File, workspace: File) {
-        if (languageId(file) == null || !ServerPrefs.enabled(activity)) return
+        if (languageId(file) == null || !Prefs.flag(activity, "lsp", true)) return
         wanted = file
         if (!bootstrap.installed) {
             if (!hinted) toast("Buka Terminal sekali untuk memasang Node, supaya IntelliSense aktif")
@@ -516,6 +516,17 @@ class Lsp(
                 }
             }
         }
+    }
+
+    fun servers() = listOf(typescript, web, emmet, tailwind).map { it.label to it.installed }
+
+    /** Pemasangan dari halaman Settings. */
+    fun install(label: String, workspace: File) {
+        if (!bootstrap.installed) return toast("Buka Terminal sekali untuk memasang Node")
+        if (installing) return toast("Pemasangan lain masih berjalan")
+        val missing = listOf(typescript, web, emmet, tailwind).filter { it.label == label }
+        installing = true
+        install(missing, wanted ?: workspace, workspace)
     }
 
     /** Menghentikan server: saat workspace berganti atau aplikasi ditutup. */

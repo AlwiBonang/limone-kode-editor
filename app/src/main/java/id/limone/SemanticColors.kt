@@ -69,7 +69,7 @@ class SemanticColors(private val editor: CodeEditor) {
     }
 
     private fun request() {
-        if (!ServerPrefs.semantic(editor.context)) return
+        if (!Prefs.flag(editor.context, "semantic", true)) return
         val current = document ?: return
         val path = file ?: return
         val asked = version
@@ -174,7 +174,7 @@ class SemanticColors(private val editor: CodeEditor) {
     /** Membungkus bahasa TextMate supaya span-nya melewati kelas ini. */
     fun wrap(base: Language): Language {
         // Dimatikan di Settings: bahasa asli dipakai tanpa lapisan apa pun
-        if (!ServerPrefs.semantic(editor.context)) return base
+        if (!Prefs.flag(editor.context, "semantic", true)) return base
         val inner = base.analyzeManager
         val manager = object : AnalyzeManager by inner {
             override fun setReceiver(receiver: StyleReceiver?) {

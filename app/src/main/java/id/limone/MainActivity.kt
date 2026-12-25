@@ -73,6 +73,8 @@ class MainActivity : Activity() {
     private lateinit var terminal: Terminal
     private lateinit var lsp: Lsp
     private lateinit var outline: Outline
+    private lateinit var settings: SettingsPage
+    private val autoSave = Runnable { active?.let { save(it) } }
     private val checkDirty = Runnable { updateDirty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +102,9 @@ class MainActivity : Activity() {
             setOnClickListener {
                 val tab = active
                 if (tab == null) toast("Belum ada file terbuka")
+                else if (Prefs.flag(context, "formatOnSave") && editor.editorLanguage is LspLanguage &&
+                    editor.formatCodeAsync()
+                ) saveAfterFormat(tab)
                 else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
             }
         }
@@ -149,6 +154,8 @@ class MainActivity : Activity() {
         editor.subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
             editor.removeCallbacks(checkDirty)
             editor.postDelayed(checkDirty, 300)
+            editor.removeCallbacks(autoSave)
+            if (Prefs.flag(this, "autoSave")) editor.postDelayed(autoSave, 1500)
         }
         keys = buildKeys()
         crumbs = label("", 12f).apply {
@@ -207,10 +214,16 @@ class MainActivity : Activity() {
         }
         // Di atas Recent Files, seperti di acuan
         explorer.addView(outline, explorer.childCount - 1)
+        settings = SettingsPage(this, ::applyEditorPrefs, ::restartServer, lsp::servers) { name ->
+            settings.visibility = View.GONE
+            lsp.install(name, explorer.workspaceDir)
+        }
+        applyEditorPrefs()
         setContentView(FrameLayout(this).apply {
             addView(main)
             addView(terminal)
             addView(drawer)
+            addView(settings)
         })
         if (savedInstanceState == null) openIncoming(intent)
     }
@@ -353,7 +366,6 @@ class MainActivity : Activity() {
             content.addView(
                 when (name) {
                     "Files" -> explorer
-                    "Settings" -> ServerSettings(this) { restartServer() }
                     else -> label("$name belum dibuat", 14f)
                 }
             )
@@ -372,7 +384,11 @@ class MainActivity : Activity() {
                     setPadding(0, 0, 0, 0)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            item.setOnClickListener { select(item, name) }
+            item.setOnClickListener {
+                if (name != "Settings") return@setOnClickListener select(item, name)
+                showDrawer(false)
+                settings.open()
+            }
             items.add(item)
             activityBar.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
         }
@@ -401,6 +417,21 @@ class MainActivity : Activity() {
             setOnClickListener { showDrawer(false) }
             addView(sheet, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
+    }
+
+    /** Format berjalan di belakang, jadi simpan menunggu sampai selesai. */
+    private fun saveAfterFormat(tab: Tab) {
+        editor.postDelayed({
+            if (editor.isFormatting) saveAfterFormat(tab)
+            // Hasil format diterapkan lewat antrean UI, jadi simpan menyusul di belakangnya
+            else editor.post { if (tab === active && save(tab)) toast("Tersimpan: ${tab.file.name}") }
+        }, 200)
+    }
+
+    private fun applyEditorPrefs() {
+        editor.setTextSize(Prefs.number(this, "fontSize", 14).toFloat())
+        editor.tabWidth = Prefs.number(this, "tabSize", 4)
+        editor.isWordwrap = Prefs.flag(this, "wordWrap")
     }
 
     private fun restartServer() {
@@ -703,6 +734,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            settings.visibility == View.VISIBLE -> settings.visibility = View.GONE
             drawer.visibility == View.VISIBLE -> showDrawer(false)
             terminal.visibility == View.VISIBLE -> terminal.hide()
             logScroll.visibility == View.VISIBLE -> logScroll.visibility = View.GONE
