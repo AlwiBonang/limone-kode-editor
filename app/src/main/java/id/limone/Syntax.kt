@@ -21,6 +21,9 @@ object Syntax {
     /** Dipanggil sekali per activity. Gagal dimuat berarti editor tetap polos, bukan crash. */
     fun setup(context: Context, editor: CodeEditor) = runCatching {
         FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(context.assets))
+        // GrammarRegistry harus sudah ada sebelum tema dipasang: ia hanya menerima tema lewat
+        // pendengar yang didaftarkan saat pertama dibuat. Kalau terlambat, semua token putih.
+        GrammarRegistry.getInstance()
         // Tema impor yang rusak tidak boleh mematikan semua warna sintaks
         applyTheme(context, editor).onFailure {
             Prefs.set(context, "theme", "darkplus")
