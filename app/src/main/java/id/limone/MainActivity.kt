@@ -360,6 +360,8 @@ class MainActivity : Activity() {
         }
         val problems = item("", "Error dan warning")
         val position = item("", "Posisi kursor")
+        // Sementara: ketuk posisi kursor untuk diagnosa warna sintaks
+        position.setOnClickListener { Diagnosis.show(this, editor) }
         testButton = item("\uEA85", "Terminal") { openTerminal() }
         val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
