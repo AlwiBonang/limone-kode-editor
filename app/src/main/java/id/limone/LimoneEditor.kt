@@ -35,13 +35,13 @@ class LimoneEditor(context: Context) : CodeEditor(context) {
         val first = firstVisibleLine.coerceAtLeast(0)
         val last = lastVisibleLine.coerceAtMost(content.lineCount - 1)
         // Warna mengikuti tema: warna teks dengan transparansi tinggi
-        guidePaint.color = (colorScheme.getColor(EditorColorScheme.TEXT_NORMAL) and 0x00FFFFFF) or 0x28000000
-        guidePaint.strokeWidth = resources.displayMetrics.density.coerceAtLeast(1f)
+        guidePaint.color = (colorScheme.getColor(EditorColorScheme.TEXT_NORMAL) and 0x00FFFFFF) or 0x3C000000
+        guidePaint.strokeWidth = (resources.displayMetrics.density * 0.75f).coerceAtLeast(1f)
         // Gutter yang disematkan tidak boleh tertimpa garis
         val minX = if (isLineNumberPinned) measureTextRegionOffset() else 0f
 
         val normal = guidePaint.color
-        val highlight = (normal and 0x00FFFFFF) or 0x80000000.toInt()
+        val highlight = (normal and 0x00FFFFFF) or 0x90000000.toInt()
         val active = activeBlock(unit, first, last)
 
         for (line in first..last) {

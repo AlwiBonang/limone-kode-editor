@@ -159,3 +159,4 @@
 - 2026-12-26: permintaan pengguna: garis blok aktif disorot seperti Squircle. Ditambahkan di `LimoneEditor.kt` (berdasarkan indentasi dan posisi kursor). Belum di-build, belum diuji.
 - 2026-12-26: hasil format tidak mengikuti Tab size. Sebab: editor-lsp 0.24.7 mengunci `FormattingOptions.tabSize` = 4. Diperbaiki di `Lsp.kt` dan `MainActivity.kt`. Belum di-build, belum diuji.
 - 2026-12-26: keluhan tab tertutup setelah keluar atau update aplikasi. Ditambahkan simpan dan pulihkan sesi (tab, tab aktif, posisi kursor) di `MainActivity.kt`. Belum di-build, belum diuji.
+- 2026-12-26: permintaan pengguna: garis indentasi disamakan dengan Squircle (warna dan tebal di `LimoneEditor.kt`). Belum di-build, belum diuji.
