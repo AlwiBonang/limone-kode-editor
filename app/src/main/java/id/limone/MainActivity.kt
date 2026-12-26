@@ -50,7 +50,7 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
 
-    private lateinit var editor: CodeEditor
+    private lateinit var editor: LimoneEditor
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var testButton: TextView
@@ -111,7 +111,7 @@ class MainActivity : Activity() {
             addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         }
 
-        editor = CodeEditor(this).apply {
+        editor = LimoneEditor(this).apply {
             setTypefaceText(mono)
             setTypefaceLineNumber(mono)
             setTextSize(14f)
@@ -523,6 +523,7 @@ class MainActivity : Activity() {
         editor.setTextSize(Prefs.number(this, "fontSize", 14).toFloat())
         editor.tabWidth = Prefs.number(this, "tabSize", 4)
         editor.isWordwrap = Prefs.flag(this, "wordWrap")
+        editor.indentGuides = Prefs.flag(this, "indentGuides")
     }
 
     private fun restartServer() {

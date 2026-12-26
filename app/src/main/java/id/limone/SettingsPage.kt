@@ -173,6 +173,7 @@ class SettingsPage(
             item("Font", control = ui.value(Appearance.fontName(activity))) { fontScreen() },
             item("Tab size", control = ui.value("${Prefs.number(activity, "tabSize", 4)}")) { chooseTab() },
             item("Word wrap", control = flag("wordWrap", false, applyEditor)),
+            item("Garis indentasi", control = flag("indentGuides", false, applyEditor)),
             item("Simpan otomatis", control = flag("autoSave", false)),
             item("Format saat simpan", control = flag("formatOnSave", false)),
             item("Tombol pintasan", control = ui.value(keys)) { push(Screen("Tombol pintasan", ::keys)) }
