@@ -1,5 +1,6 @@
 package id.limone
 
+import org.eclipse.lsp4j.FormattingOptions
 import android.app.Activity
 import android.app.AlertDialog
 import android.util.Log
@@ -121,6 +122,11 @@ class Lsp(
     private var document: LspEditor? = null
     private var wanted: File? = null
     private var installing = false
+
+    /** sora mengunci tabSize formatter di 4, jadi diisi dari pengaturan sebelum memformat. */
+    fun setFormatTabSize(size: Int) {
+        document?.eventManager?.getOption(FormattingOptions::class.java)?.tabSize = size
+    }
     private val declined = HashSet<String>()
     private var hinted = false
     private val tsxAsked = HashSet<String>()

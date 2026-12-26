@@ -314,12 +314,12 @@ class MainActivity : Activity() {
     private fun formatDocument() {
         when {
             editor.editorLanguage !is LspLanguage -> toast("Format belum tersedia untuk file ini")
-            !editor.formatCodeAsync() -> toast("Format masih berjalan")
+            !formatCode() -> toast("Format masih berjalan")
         }
     }
 
     private fun saveByUser(tab: Tab) {
-        if (Prefs.flag(this, "formatOnSave") && editor.editorLanguage is LspLanguage && editor.formatCodeAsync()) {
+        if (Prefs.flag(this, "formatOnSave") && editor.editorLanguage is LspLanguage && formatCode()) {
             saveAfterFormat(tab)
         } else if (save(tab)) toast("Tersimpan: ${tab.file.name}")
     }
@@ -504,6 +504,11 @@ class MainActivity : Activity() {
             setOnClickListener { showDrawer(false) }
             addView(sheet, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
+    }
+
+    private fun formatCode(): Boolean {
+        lsp.setFormatTabSize(Prefs.number(this, "tabSize", 4))
+        return editor.formatCodeAsync()
     }
 
     /** Format berjalan di belakang, jadi simpan menunggu sampai selesai. */

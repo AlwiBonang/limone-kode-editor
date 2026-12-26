@@ -157,3 +157,4 @@
 - 2026-12-26: permintaan pengguna: garis indentasi yang bisa diaktifkan di Settings. Ditambahkan `LimoneEditor.kt` (digambar sendiri di atas CodeEditor), saklar "Garis indentasi" (bawaan mati). Belum di-build, belum diperiksa tipe, belum diuji.
 - 2026-12-26: uji di HP: garis indentasi salah posisi (bergeser saat scroll, jarak 3 kolom). Diperbaiki di `LimoneEditor.kt` (canvas digeser sebesar offset seperti renderer sora; lebar tingkat dari kenaikan indentasi tersering). Belum di-build, belum diuji.
 - 2026-12-26: permintaan pengguna: garis blok aktif disorot seperti Squircle. Ditambahkan di `LimoneEditor.kt` (berdasarkan indentasi dan posisi kursor). Belum di-build, belum diuji.
+- 2026-12-26: hasil format tidak mengikuti Tab size. Sebab: editor-lsp 0.24.7 mengunci `FormattingOptions.tabSize` = 4. Diperbaiki di `Lsp.kt` dan `MainActivity.kt`. Belum di-build, belum diuji.
