@@ -72,6 +72,8 @@ class MainActivity : Activity() {
 
     private val tabs = mutableListOf<Tab>()
     private var active: Tab? = null
+    // Sebelum sesi lama dipulihkan, daftar kosong tidak boleh menimpanya
+    private var sessionReady = false
     private var pending: Intent? = null
     private lateinit var terminalBootstrap: Bootstrap
     private lateinit var terminal: Terminal
@@ -210,6 +212,7 @@ class MainActivity : Activity() {
             addView(drawer)
             addView(settings)
         })
+        restoreSession()
         if (savedInstanceState == null) openIncoming(intent)
     }
 
@@ -828,7 +831,44 @@ class MainActivity : Activity() {
         menu.show()
     }
 
+    /** Satu baris per tab: aktif, baris, kolom, path. */
+    private fun saveSession() {
+        if (!sessionReady) return
+        val session = tabs.joinToString("\n") {
+            val current = it === active
+            val line = if (current) editor.cursor.leftLine else it.line
+            val column = if (current) editor.cursor.leftColumn else it.column
+            "${if (current) 1 else 0}\t$line\t$column\t${it.file.path}"
+        }
+        Prefs.set(this, "session", session)
+    }
+
+    /** Membuka lagi tab terakhir. File yang hilang atau tidak bisa dibaca dilewati. */
+    private fun restoreSession() {
+        var current: Tab? = null
+        Prefs.text(this, "session", "").lineSequence().forEach { row ->
+            val parts = row.split('\t', limit = 4)
+            if (parts.size < 4) return@forEach
+            val file = File(parts[3])
+            if (!file.isFile || file.length() > 1_000_000 || tabs.any { it.file == file }) return@forEach
+            val value = runCatching {
+                Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.readBytes())).toString()
+            }.getOrNull()
+            if (value == null || '\u0000' in value) return@forEach
+            val content = Content(value)
+            val tab = Tab(file, content, content.toString())
+            // File bisa berubah di luar aplikasi, jadi posisi kursor dibatasi
+            tab.line = (parts[1].toIntOrNull() ?: 0).coerceIn(0, content.lineCount - 1)
+            tab.column = (parts[2].toIntOrNull() ?: 0).coerceIn(0, content.getColumnCount(tab.line))
+            tabs.add(tab)
+            if (parts[0] == "1") current = tab
+        }
+        sessionReady = true
+        (current ?: tabs.lastOrNull())?.let(::show)
+    }
+
     private fun renderTabs() {
+        saveSession()
         renderCrumbs()
         tabBar.removeAllViews()
         if (tabs.isEmpty()) {
@@ -879,6 +919,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         // Keluar aplikasi tetap menyimpan, supaya tidak hilang bila proses dimatikan Android
         saveAll()
+        saveSession()
         super.onPause()
     }
 
