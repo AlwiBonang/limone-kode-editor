@@ -156,6 +156,7 @@ class CompletionCache : AsyncEventListener() {
         }
 
         val items = ArrayList<LspItem>()
+        val from = IdentityHashMap<LspItem, RequestManager>()
         for (slot in used) {
             val reply = try {
                 // Salinan future: pembatalan satu ketikan tidak membatalkan permintaan yang dipakai bersama
@@ -172,13 +173,24 @@ class CompletionCache : AsyncEventListener() {
                 if (shift != 0) reply.items.forEach { moveEnd(it, position.line, shift) }
                 slot.column = position.column
             }
-            reply.items.forEach { owners[it] = slot.server }
+            reply.items.forEach { from[it] = slot.server }
             items.addAll(reply.items)
         }
         line = position.line
         column = position.column
         wordLength = length
-        context.put("completion-items", items)
+        val best = Suggest.top(
+            items,
+            text = { it.filterText ?: it.label },
+            prefix = { source.substring((position.column - prefixFor(it)).coerceIn(0, position.column), position.column) },
+            sort = { it.sortText ?: it.label }
+        )
+        // Hanya asal item yang ditampilkan yang disimpan, supaya memori tidak terus bertambah
+        synchronized(owners) {
+            if (owners.size > 60) owners.clear()
+            best.forEach { item -> from[item]?.let { owners[item] = it } }
+        }
+        context.put("completion-items", best)
     }
 
     private fun isTailwind(server: RequestManager): Boolean {

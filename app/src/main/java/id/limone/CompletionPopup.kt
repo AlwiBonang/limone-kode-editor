@@ -180,7 +180,8 @@ class CompletionPopup(
             shown = item
             render(item)
         }
-        resolve(item) { if (shown === item) render(item) }
+        // Detail diminta ke server hanya bila panel info sedang dibuka
+        if (docsOpen) resolve(item) { if (shown === item) render(item) }
     }
 
     private fun toggleDocs(item: LimoneItem) {
@@ -432,7 +433,7 @@ class CompletionPopup(
 
     private companion object {
         const val ROW = 22
-        const val ROWS = 8
+        const val ROWS = Suggest.MAX
         /** Batas jarak dari tepi kiri, bila area nomor baris sangat lebar. */
         const val MAX_LEFT = 48
         const val MATCHED = "#42A5F5"
