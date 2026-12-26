@@ -20,7 +20,12 @@ class LimoneEditor(context: Context) : CodeEditor(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (indentGuides) drawGuides(canvas)
+        if (!indentGuides) return
+        // Sama seperti renderer sora: batalkan geseran scroll View agar koordinatnya koordinat layar
+        val save = canvas.save()
+        canvas.translate(offsetX.toFloat(), offsetY.toFloat())
+        drawGuides(canvas)
+        canvas.restoreToCount(save)
     }
 
     private fun drawGuides(canvas: Canvas) {
@@ -76,13 +81,22 @@ class LimoneEditor(context: Context) : CodeEditor(context) {
         return 0
     }
 
-    /** Indentasi terkecil di file (2, 4, ...); 1 spasi diabaikan karena biasanya komentar blok. */
+    /**
+     * Lebar satu tingkat: kenaikan indentasi yang paling sering muncul di file.
+     * Bukan indentasi terkecil, karena lanjutan komentar blok sering 3 spasi.
+     */
     private fun indentUnit(): Int {
-        var unit = 0
+        val steps = IntArray(9)
+        var previous = 0
         for (line in 0 until minOf(text.lineCount, 500)) {
             val indent = indentOf(text.getLine(line))
-            if (indent >= 2 && (unit == 0 || indent < unit)) unit = indent
+            if (indent < 0) continue
+            val step = indent - previous
+            if (step in 2..8) steps[step]++
+            previous = indent
         }
+        var unit = 0
+        for (step in 2..8) if (steps[step] > 0 && (unit == 0 || steps[step] > steps[unit])) unit = step
         return if (unit == 0) tabWidth.coerceAtLeast(1) else unit
     }
 }
