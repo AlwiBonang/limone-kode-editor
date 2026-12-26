@@ -53,6 +53,11 @@ object Skin {
         set(link, "#A8C7FA", "#ABCDF9")
         set(accent, "#746EF2", "#8B7CF0", "#4A72F5")
         set(selected, "#1D3053", "#162643", "#2B4A8B")
+        // Popup autocomplete mengikuti warna saran milik tema bila ada
+        set(pick("editorSuggestWidget.background", "editorWidget.background") { panel }, "#17191E")
+        set(pick("editorSuggestWidget.selectedBackground", "list.activeSelectionBackground") { selected }, "#2A2D34")
+        set(pick("editorSuggestWidget.border", "editorWidget.border") { line }, "#2E3440")
+        set(pick("editorSuggestWidget.highlightForeground") { accent }, "#42A5F5")
         return result
     }
 }
