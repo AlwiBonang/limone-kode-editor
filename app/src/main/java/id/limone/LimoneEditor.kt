@@ -40,10 +40,12 @@ class LimoneEditor(context: Context) : CodeEditor(context) {
         // Gutter yang disematkan tidak boleh tertimpa garis
         val minX = if (isLineNumberPinned) measureTextRegionOffset() else 0f
 
+        val normal = guidePaint.color
+        val highlight = (normal and 0x00FFFFFF) or 0x80000000.toInt()
+        val active = activeBlock(unit, first, last)
+
         for (line in first..last) {
-            var indent = indentOf(content.getLine(line))
-            // Baris kosong meneruskan garis blok di sekitarnya
-            if (indent < 0) indent = minOf(nearIndent(line, -1), nearIndent(line, 1))
+            val indent = guideIndent(line)
             if (indent <= 0) continue
             val left = getCharOffsetX(line, 0)
             val top = getCharOffsetY(line, 0) - rowHeight
@@ -51,10 +53,53 @@ class LimoneEditor(context: Context) : CodeEditor(context) {
             var column = 0
             while (column < indent) {
                 val x = left + column * space + guidePaint.strokeWidth
+                val current = active != null && column == active.first && line in active.second
+                guidePaint.color = if (current) highlight else normal
                 if (x >= minX) canvas.drawLine(x, top, x, bottom, guidePaint)
                 column += unit
             }
         }
+    }
+
+    /** Baris kosong meneruskan garis blok di sekitarnya. */
+    private fun guideIndent(line: Int): Int {
+        val indent = indentOf(text.getLine(line))
+        return if (indent >= 0) indent else minOf(nearIndent(line, -1), nearIndent(line, 1))
+    }
+
+    /**
+     * Garis blok tempat kursor berada: kolom garis dan rentang barisnya (dibatasi yang terlihat).
+     * Kursor di baris pembuka atau penutup menyorot blok itu, di dalam blok menyorot blok terdalam.
+     */
+    private fun activeBlock(unit: Int, first: Int, last: Int): Pair<Int, IntRange>? {
+        val line = cursor.leftLine
+        if (line !in 0 until text.lineCount) return null
+        val indent = guideIndent(line)
+        val closer = text.getLine(line).toString().trimStart().firstOrNull()?.let { it in "}])" } == true
+        val column: Int
+        val inside: Int
+        when {
+            nearIndent(line, 1) > indent -> {
+                column = indent / unit * unit
+                inside = line + 1
+            }
+            closer && nearIndent(line, -1) > indent -> {
+                column = indent / unit * unit
+                inside = line - 1
+            }
+            indent > 0 -> {
+                column = (indent - 1) / unit * unit
+                inside = line
+            }
+            else -> return null
+        }
+        // Blok yang seluruhnya di luar layar tidak perlu ditelusuri jauh
+        if (inside < first - 500 || inside > last + 500) return null
+        var start = inside
+        var end = inside
+        while (start > maxOf(0, first) && guideIndent(start - 1) > column) start--
+        while (end < minOf(text.lineCount - 1, last) && guideIndent(end + 1) > column) end++
+        return column to (start..end)
     }
 
     /** Lebar indentasi dalam kolom; -1 bila baris kosong. */
