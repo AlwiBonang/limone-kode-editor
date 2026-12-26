@@ -146,3 +146,4 @@
   - `apk.yml` mengunduh Ubuntu Mono saat build.
 - Pemeriksaan: logika murni (JSON, tema, impor, tema ikon, WOFF, pintasan, server) diuji di JVM; `Ui.kt`, `Appearance.kt`, `SettingsPage.kt` diperiksa tipe dengan stub Android. `MainActivity.kt`, `Lsp.kt`, `Explorer.kt`, `Syntax.kt`, `SemanticColors.kt`, `Outline.kt` hanya dibaca ulang. BELUM di-build, belum diuji di HP.
 - Belum: warna pasangan kurung di editor (di preview sudah ada); tema impor hanya mewarnai area editor, bukan panel aplikasi; popup autocomplete tidak diubah (mengikuti permintaan terakhir pengguna).
+- Video pengguna (build t5d-19 lolos dan jalan): halaman Tema warna dan Font berkedip saat memilih. Sebab: halaman dibangun ulang dan jarak baris preview dipasang lewat `post`. Diperbaiki di `SettingsPage.kt`: preview dan centang diubah di tempat (juga Tema ikon). Cek tipe dengan stub lolos; belum di-build, belum diuji.

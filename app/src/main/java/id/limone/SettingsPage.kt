@@ -229,28 +229,30 @@ class SettingsPage(
 
     // ---- Tema warna dan font: preview, lalu Terapkan atau Batal ----
 
+    private fun themeData(id: String) = runCatching { ThemeData.parse(Appearance.themeText(activity, id)) }
+        .getOrElse { Appearance.theme(activity) }
+
     private fun themeScreen() {
         var selected = Appearance.themeId(activity)
         push(Screen("Tema warna", { into ->
-            val data = runCatching { ThemeData.parse(Appearance.themeText(activity, selected)) }
-                .getOrElse { Appearance.theme(activity) }
-            preview(into, data, Appearance.font(activity))
+            val face = Appearance.font(activity)
+            val show = preview(into)
+            show(themeData(selected), face)
             into.addView(ui.title("Pilihan"))
-            into.addView(ui.card(Appearance.themes(activity).map { choice ->
-                val dots = runCatching { ThemeData.parse(Appearance.themeText(activity, choice.id)).dots() }
-                    .getOrDefault(emptyList())
-                option(choice.name, choice.id == selected, Typeface.DEFAULT, dots,
-                    remove = if (choice.id.startsWith("user:")) ({
-                        Appearance.deleteTheme(activity, choice.id)
-                        if (selected == choice.id) selected = "darkplus"
-                        applyTheme()
-                        render()
-                    }) else null
-                ) {
-                    selected = choice.id
+            choiceList(into, Appearance.themes(activity), selected,
+                face = { Typeface.DEFAULT },
+                dots = { runCatching { themeData(it).dots() }.getOrDefault(emptyList()) },
+                removable = { it.startsWith("user:") },
+                remove = {
+                    Appearance.deleteTheme(activity, it)
+                    if (selected == it) selected = "darkplus"
+                    applyTheme()
                     render()
                 }
-            }))
+            ) {
+                selected = it
+                show(themeData(it), face)
+            }
             into.addView(ui.title("Impor"))
             into.addView(ui.card(listOf(ui.link("Impor tema VS Code", "File .vsix atau .json") {
                 importFile("Mengimpor tema...", { file, name -> Appearance.importTheme(activity, file, name) }) {
@@ -270,21 +272,24 @@ class SettingsPage(
     private fun fontScreen() {
         var selected = Appearance.fontId(activity)
         push(Screen("Font", { into ->
-            preview(into, Appearance.theme(activity), Appearance.font(activity, selected))
+            val theme = Appearance.theme(activity)
+            val show = preview(into)
+            show(theme, Appearance.font(activity, selected))
             into.addView(ui.title("Pilihan"))
-            into.addView(ui.card(Appearance.fonts(activity).map { choice ->
-                option(choice.name, choice.id == selected, Appearance.font(activity, choice.id), emptyList(),
-                    remove = if (choice.id.startsWith("file:")) ({
-                        Appearance.deleteFont(activity, choice.id)
-                        if (selected == choice.id) selected = "jetbrains"
-                        applyEditor()
-                        render()
-                    }) else null
-                ) {
-                    selected = choice.id
+            choiceList(into, Appearance.fonts(activity), selected,
+                face = { Appearance.font(activity, it) },
+                dots = { emptyList() },
+                removable = { it.startsWith("file:") },
+                remove = {
+                    Appearance.deleteFont(activity, it)
+                    if (selected == it) selected = "jetbrains"
+                    applyEditor()
                     render()
                 }
-            }))
+            ) {
+                selected = it
+                show(theme, Appearance.font(activity, it))
+            }
             into.addView(ui.title("Impor"))
             into.addView(ui.card(listOf(ui.link("Impor font", "File .ttf atau .otf") {
                 importFile("Mengimpor font...", { file, name -> Appearance.importFont(activity, file, name) }) {
@@ -300,29 +305,49 @@ class SettingsPage(
         }))
     }
 
-    /** Baris pilihan: nama, titik warna, dan centang. Tekan lama untuk menghapus hasil impor. */
-    private fun option(
-        name: String, chosen: Boolean, face: Typeface, dots: List<String>,
-        remove: (() -> Unit)?, click: () -> Unit
-    ) = LinearLayout(activity).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = ui.dp(46)
-        setPadding(ui.dp(14), 0, ui.dp(10), 0)
-        if (chosen) setBackgroundColor(ui.color(Ui.SELECTED))
-        addView(ui.text(name).apply { typeface = face }, LayoutParams(0, WRAP_CONTENT, 1f))
-        dots.forEach { dot ->
-            addView(View(activity).apply {
-                background = ui.round("#000000", 7).apply { setColor(ThemeData.argb(dot)) }
-            }, LayoutParams(ui.dp(14), ui.dp(14)).apply { marginStart = ui.dp(5) })
-        }
-        addView(ui.icon(if (chosen) "\uEAB2" else "", 18f, Ui.ACCENT), LayoutParams(ui.dp(24), ui.dp(24)))
-        setOnClickListener { click() }
-        if (remove != null) setOnLongClickListener {
-            AlertDialog.Builder(activity).setTitle("Hapus $name?")
-                .setPositiveButton("Hapus") { _, _ -> remove() }
-                .setNegativeButton("Batal", null).show()
-            true
-        }
+    /**
+     * Daftar pilihan: nama, titik warna, dan centang. Memilih hanya mengubah sorotan baris, halaman tidak
+     * dibangun ulang supaya tidak berkedip. Tekan lama untuk menghapus hasil impor.
+     */
+    private fun choiceList(
+        into: LinearLayout, choices: List<Appearance.Choice>, initial: String,
+        face: (String) -> Typeface, dots: (String) -> List<String>,
+        removable: (String) -> Boolean, remove: (String) -> Unit, choose: (String) -> Unit
+    ) {
+        val marks = mutableListOf<(String) -> Unit>()
+        into.addView(ui.card(choices.map { choice ->
+            val row = LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = ui.dp(46)
+                setPadding(ui.dp(14), 0, ui.dp(10), 0)
+            }
+            row.addView(ui.text(choice.name).apply { typeface = face(choice.id) }, LayoutParams(0, WRAP_CONTENT, 1f))
+            dots(choice.id).forEach { dot ->
+                row.addView(View(activity).apply {
+                    background = ui.round("#000000", 7).apply { setColor(ThemeData.argb(dot)) }
+                }, LayoutParams(ui.dp(14), ui.dp(14)).apply { marginStart = ui.dp(5) })
+            }
+            val check = ui.icon("", 18f, Ui.ACCENT)
+            row.addView(check, LayoutParams(ui.dp(24), ui.dp(24)))
+            val mark = { id: String ->
+                val chosen = id == choice.id
+                row.setBackgroundColor(ui.color(if (chosen) Ui.SELECTED else Ui.CARD))
+                check.text = if (chosen) "\uEAB2" else ""
+            }
+            mark(initial)
+            marks.add(mark)
+            row.setOnClickListener {
+                marks.forEach { it(choice.id) }
+                choose(choice.id)
+            }
+            if (removable(choice.id)) row.setOnLongClickListener {
+                AlertDialog.Builder(activity).setTitle("Hapus ${choice.name}?")
+                    .setPositiveButton("Hapus") { _, _ -> remove(choice.id) }
+                    .setNegativeButton("Batal", null).show()
+                true
+            }
+            row
+        }))
     }
 
     private fun actions(into: LinearLayout, commit: () -> Boolean) {
@@ -336,7 +361,28 @@ class SettingsPage(
         })
     }
 
-    private fun preview(into: LinearLayout, theme: ThemeData, face: Typeface) {
+    /** Memasang kotak preview dan mengembalikan fungsi untuk mengganti isinya di tempat. */
+    private fun preview(into: LinearLayout): (ThemeData, Typeface) -> Unit {
+        val view = ui.text("", 13f).apply {
+            gravity = Gravity.START
+            minHeight = ui.dp(185)
+            setPadding(ui.dp(15), ui.dp(15), ui.dp(15), ui.dp(15))
+        }
+        into.addView(ui.title("Preview"))
+        into.addView(view, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(ui.dp(12), 0, ui.dp(12), 0) })
+        return { theme, face ->
+            view.typeface = face
+            // Jarak baris 22dp seperti acuan; dipasang langsung supaya tidak melompat setelah tampil
+            view.setLineSpacing(ui.dp(22) - view.paint.getFontMetrics(null), 1f)
+            view.background = ui.round("#000000", 12).apply {
+                setColor(ThemeData.argb(theme.background))
+                setStroke(ui.dp(1), ui.color(Ui.LINE))
+            }
+            view.text = sample(theme)
+        }
+    }
+
+    private fun sample(theme: ThemeData): CharSequence {
         val code = SpannableStringBuilder()
         fun add(text: String, color: String) {
             val start = code.length
@@ -368,18 +414,7 @@ class SettingsPage(
         add(">", punctuation)
         add("\n  )", inner)
         add("\n}", outer)
-        into.addView(ui.title("Preview"))
-        into.addView(ui.text(code, 13f).apply {
-            typeface = face
-            gravity = Gravity.START
-            background = ui.round("#000000", 12).apply {
-                setColor(ThemeData.argb(theme.background))
-                setStroke(ui.dp(1), ui.color(Ui.LINE))
-            }
-            setPadding(ui.dp(15), ui.dp(15), ui.dp(15), ui.dp(15))
-            // Jarak baris 22dp seperti acuan
-            post { setLineSpacing(ui.dp(22) - paint.getFontMetrics(null), 1f) }
-        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(ui.dp(12), 0, ui.dp(12), 0) })
+        return code
     }
 
     // ---- Impor file ----
@@ -441,32 +476,39 @@ class SettingsPage(
     private fun iconScreen() {
         var selected = Appearance.iconThemeId(activity)
         push(Screen("Tema ikon file", { into ->
+            val samples = listOf("src" to true, "App.tsx" to false, "index.html" to false, "package.json" to false)
+            val slots = samples.map { LinearLayout(activity).apply { gravity = Gravity.CENTER } }
+            fun show() = samples.forEachIndexed { index, (name, directory) ->
+                slots[index].removeAllViews()
+                slots[index].addView(
+                    Appearance.iconView(activity, name, directory, themeId = selected) ?: defaultIcon(name, directory)
+                )
+            }
+            show()
             into.addView(ui.title("Preview"))
-            into.addView(ui.card(listOf("src" to true, "App.tsx" to false, "index.html" to false, "package.json" to false)
-                .map { (name, directory) ->
-                    LinearLayout(activity).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(ui.dp(14), 0, ui.dp(14), 0)
-                        val icon = Appearance.iconView(activity, name, directory, themeId = selected)
-                            ?: defaultIcon(name, directory)
-                        addView(icon, LayoutParams(ui.dp(22), ui.dp(34)))
-                        addView(ui.text(name).apply { setPadding(ui.dp(8), 0, 0, 0) })
-                    }
-                }))
-            into.addView(ui.title("Pilihan"))
-            into.addView(ui.card(Appearance.iconThemes(activity).map { choice ->
-                option(choice.name, choice.id == selected, Typeface.DEFAULT, emptyList(),
-                    remove = if (choice.id.isNotEmpty()) ({
-                        Appearance.deleteIcons(activity, choice.id)
-                        if (selected == choice.id) selected = ""
-                        iconsChanged()
-                        render()
-                    }) else null
-                ) {
-                    selected = choice.id
-                    render()
+            into.addView(ui.card(samples.mapIndexed { index, (name, _) ->
+                LinearLayout(activity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(ui.dp(14), 0, ui.dp(14), 0)
+                    addView(slots[index], LayoutParams(ui.dp(22), ui.dp(34)))
+                    addView(ui.text(name).apply { setPadding(ui.dp(8), 0, 0, 0) })
                 }
             }))
+            into.addView(ui.title("Pilihan"))
+            choiceList(into, Appearance.iconThemes(activity), selected,
+                face = { Typeface.DEFAULT },
+                dots = { emptyList() },
+                removable = { it.isNotEmpty() },
+                remove = {
+                    Appearance.deleteIcons(activity, it)
+                    if (selected == it) selected = ""
+                    iconsChanged()
+                    render()
+                }
+            ) {
+                selected = it
+                show()
+            }
             into.addView(ui.title("Impor"))
             into.addView(ui.card(listOf(ui.link("Impor tema ikon", "File .vsix atau .zip") {
                 importFile("Mengimpor tema ikon...", { file, name -> Appearance.importIcons(activity, file, name) }) {
