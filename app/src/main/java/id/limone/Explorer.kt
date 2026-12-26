@@ -117,8 +117,8 @@ class Explorer(
             hint = "Cari file... (Ctrl+P)"
             background = null
             textSize = 14f
-            setTextColor(Color.parseColor("#E6E8EE"))
-            setHintTextColor(Color.parseColor("#8A8F9C"))
+            setTextColor(Skin.parse("#E6E8EE"))
+            setHintTextColor(Skin.parse("#8A8F9C"))
             setSingleLine(true)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -304,7 +304,7 @@ class Explorer(
         val shown = mutableListOf<File>()
         var all = emptyList<File>()
         var scanning = true
-        val status = text("Memindai...", 12f).apply { setTextColor(Color.parseColor("#8A8F9C")) }
+        val status = text("Memindai...", 12f).apply { setTextColor(Skin.parse("#8A8F9C")) }
         val list = ListView(activity).apply { adapter = names }
         val box = LinearLayout(activity).apply {
             orientation = VERTICAL
@@ -438,7 +438,7 @@ class Explorer(
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(4), dp(8), dp(4), dp(8))
-        if (file.path == selected) setBackgroundColor(Color.parseColor("#1D3053"))
+        if (file.path == selected) setBackgroundColor(Skin.parse("#1D3053"))
         val themed = Appearance.iconView(activity, file.name, file.isDirectory, size = 30)
         if (themed != null) {
             addView(themed, LayoutParams(dp(40), dp(32)))
@@ -459,7 +459,7 @@ class Explorer(
             addView(text(info(file).replace("  \u00B7  ", "\n"), 10f).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(0, 0, 0, 0)
-                setTextColor(Color.parseColor("#8A8F9C"))
+                setTextColor(Skin.parse("#8A8F9C"))
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         setOnClickListener { tap(file) }
@@ -548,14 +548,14 @@ class Explorer(
             setPadding(dp(10), dp(6), dp(10), dp(10))
         }
         list.addView(text("Opsi Tampilan", 15f).apply {
-            setTextColor(Color.parseColor("#A8C7FA"))
+            setTextColor(Skin.parse("#A8C7FA"))
             typeface = Typeface.DEFAULT_BOLD
         }, LayoutParams(MATCH_PARENT, dp(38)))
         fun group() = LinearLayout(activity).apply {
             orientation = VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1B202B"))
+                setColor(Skin.parse("#1B202B"))
                 cornerRadius = dp(8).toFloat()
             }
             list.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -564,7 +564,7 @@ class Explorer(
             val line = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 if (active && !box) background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#2B4A8B"))
+                    setColor(Skin.parse("#2B4A8B"))
                     cornerRadius = dp(6).toFloat()
                 }
                 addView(icon(glyph), LayoutParams(dp(36), MATCH_PARENT))
@@ -572,8 +572,8 @@ class Explorer(
                 val mark = icon(if (active) "\uEAB2" else "")
                 if (box) mark.background = GradientDrawable().apply {
                     cornerRadius = dp(3).toFloat()
-                    if (active) setColor(Color.parseColor("#4A72F5"))
-                    else setStroke(dp(1), Color.parseColor("#9AA0AC"))
+                    if (active) setColor(Skin.parse("#4A72F5"))
+                    else setStroke(dp(1), Skin.parse("#9AA0AC"))
                 }
                 addView(mark, LayoutParams(dp(17), dp(17)).apply { setMargins(dp(8), 0, dp(8), 0) })
                 setOnClickListener {
@@ -635,7 +635,7 @@ class Explorer(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
         if (file.path == selected) background = InsetDrawable(GradientDrawable().apply {
-            setColor(Color.parseColor("#1D3053"))
+            setColor(Skin.parse("#1D3053"))
             cornerRadius = dp(8).toFloat()
         }, dp(6), 0, dp(6), 0)
         setPadding(dp(8 + 16 * depth), 0, dp(12), 0)
@@ -662,12 +662,12 @@ class Explorer(
         if (showInfo) {
             addView(text(info(file), 11f).apply {
                 isSingleLine = true
-                setTextColor(Color.parseColor("#8A8F9C"))
+                setTextColor(Skin.parse("#8A8F9C"))
             }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
         // Titik: file belum disimpan, atau folder yang berisi file seperti itu
         if (isChanged(file)) {
-            addView(icon("\uEA71").apply { textSize = 10f; setTextColor(Color.parseColor("#ABCDF9")) }, LayoutParams(dp(20), MATCH_PARENT))
+            addView(icon("\uEA71").apply { textSize = 10f; setTextColor(Skin.parse("#ABCDF9")) }, LayoutParams(dp(20), MATCH_PARENT))
         }
         setOnClickListener { tap(file) }
         setOnLongClickListener { menu(file); true }
@@ -755,7 +755,7 @@ class Explorer(
                 else -> "\uEA6A" to 5
             }
             if (last != 0 && group != last) list.addView(View(activity).apply {
-                setBackgroundColor(Color.parseColor("#2A2F3A"))
+                setBackgroundColor(Skin.parse("#2A2F3A"))
             }, LayoutParams(MATCH_PARENT, 1).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) })
             last = group
             list.addView(LinearLayout(activity).apply {
@@ -932,7 +932,7 @@ class Explorer(
     private fun text(value: String, size: Float) = TextView(activity).apply {
         text = value
         textSize = size
-        setTextColor(Color.parseColor("#E6E8EE"))
+        setTextColor(Skin.parse("#E6E8EE"))
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(8), 0)
     }
@@ -940,7 +940,7 @@ class Explorer(
     /** Baris bagian bawah: garis pemisah, ikon, judul, dan panah. */
     fun section(glyph: String, title: String, open: Boolean) = LinearLayout(activity).apply {
         orientation = VERTICAL
-        addView(View(activity).apply { setBackgroundColor(Color.parseColor("#242833")) }, LayoutParams(MATCH_PARENT, 1))
+        addView(View(activity).apply { setBackgroundColor(Skin.parse("#242833")) }, LayoutParams(MATCH_PARENT, 1))
         addView(LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(icon(glyph), LayoutParams(dp(40), MATCH_PARENT))
@@ -952,7 +952,7 @@ class Explorer(
     private fun pill(color: String, radius: Int) = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply {
-            setColor(Color.parseColor(color))
+            setColor(Skin.parse(color))
             cornerRadius = dp(radius).toFloat()
         }
     }

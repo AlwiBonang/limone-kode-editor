@@ -93,7 +93,7 @@ class HintSignatureLayout(
 
     override fun applyColorScheme(colorScheme: EditorColorScheme, typeface: Typeface) {
         hint.typeface = typeface
-        hint.setTextColor(Color.parseColor("#7D828C"))
+        hint.setTextColor(Skin.parse("#7D828C"))
         // Sama dengan latar editor, supaya kode di belakangnya tidak bertumpuk dengan teks
         hint.setBackgroundColor(colorScheme.getColor(EditorColorScheme.WHOLE_BACKGROUND))
     }
@@ -117,7 +117,7 @@ class HintSignatureLayout(
             }
             if (start >= 0 && end <= text.length && start < end) {
                 text.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                text.setSpan(ForegroundColorSpan(Color.parseColor("#E6E8EE")), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan(Skin.parse("#E6E8EE")), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
         hint.text = text

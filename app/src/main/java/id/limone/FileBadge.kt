@@ -19,6 +19,6 @@ object FileBadge {
             "java" -> "J" to "#E8834A"
             else -> return null
         }
-        return label to Color.parseColor(color)
+        return label to Skin.parse(color)
     }
 }

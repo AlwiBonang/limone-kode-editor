@@ -197,7 +197,7 @@ object Appearance {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 setTextSize(0, pixels * 1.2f)
-                setTextColor(icon.color?.takeIf(ThemeData.Companion::isColor)?.let(ThemeData.Companion::argb) ?: Color.parseColor("#E6E8EE"))
+                setTextColor(icon.color?.takeIf(ThemeData.Companion::isColor)?.let(ThemeData.Companion::argb) ?: Skin.parse("#E6E8EE"))
             }
         }.getOrNull()
         val file = icon.file ?: return null

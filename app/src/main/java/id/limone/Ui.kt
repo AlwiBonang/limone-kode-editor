@@ -17,7 +17,7 @@ import android.widget.TextView
 class Ui(val context: Context, val icons: Typeface) {
     fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
-    fun color(hex: String) = Color.parseColor(hex)
+    fun color(hex: String) = Skin.parse(hex)
 
     fun round(hex: String, radius: Int) = GradientDrawable().apply {
         setColor(color(hex))

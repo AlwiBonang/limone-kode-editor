@@ -56,7 +56,7 @@ class Terminal(
         visibility = View.GONE
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#11141D"))
+            setBackgroundColor(Skin.parse("#11141D"))
             addView(HorizontalScrollView(activity).apply {
                 addView(tabs, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             }, LayoutParams(0, MATCH_PARENT, 1f))
@@ -97,7 +97,7 @@ class Terminal(
             key(symbol) { view.inputCodePoint(symbol[0].code, false, false) }
         }
         keyBar = HorizontalScrollView(activity).apply {
-            setBackgroundColor(Color.parseColor("#11141D"))
+            setBackgroundColor(Skin.parse("#11141D"))
             addView(keys, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
         addView(keyBar, LayoutParams(MATCH_PARENT, dp(44)))
@@ -209,7 +209,7 @@ class Terminal(
             val name = if (tab.session.isRunning || tab.session.emulator == null) tab.name else "${tab.name} (selesai)"
             tabs.addView(label(name, 14f).apply {
                 setPadding(dp(14), 0, dp(14), 0)
-                if (tab === active) setBackgroundColor(Color.parseColor("#1D3053"))
+                if (tab === active) setBackgroundColor(Skin.parse("#1D3053"))
                 setOnClickListener {
                     select(tab)
                     view.requestFocus()
@@ -235,14 +235,14 @@ class Terminal(
     }
 
     private fun highlight() {
-        ctrlKey.setBackgroundColor(if (ctrl) Color.parseColor("#1D3053") else Color.TRANSPARENT)
-        altKey.setBackgroundColor(if (alt) Color.parseColor("#1D3053") else Color.TRANSPARENT)
+        ctrlKey.setBackgroundColor(if (ctrl) Skin.parse("#1D3053") else Color.TRANSPARENT)
+        altKey.setBackgroundColor(if (alt) Skin.parse("#1D3053") else Color.TRANSPARENT)
     }
 
     private fun label(value: String, size: Float) = TextView(activity).apply {
         text = value
         textSize = size
-        setTextColor(Color.parseColor("#E6E8EE"))
+        setTextColor(Skin.parse("#E6E8EE"))
         gravity = Gravity.CENTER
     }
 

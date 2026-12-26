@@ -69,7 +69,7 @@ class Outline(
         textSize = 14f
         isSingleLine = true
         gravity = android.view.Gravity.CENTER_VERTICAL
-        setTextColor(Color.parseColor("#E6E8EE"))
+        setTextColor(Skin.parse("#E6E8EE"))
         setPadding(dp(8), 0, dp(8), 0)
     }
 

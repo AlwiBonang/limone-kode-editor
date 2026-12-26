@@ -87,9 +87,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Skin.load(this)
         val mono = Typeface.createFromAsset(assets, "fonts/JetBrainsMono-Regular.ttf")
         val codicon = Typeface.createFromAsset(assets, "fonts/codicon.ttf")
         window.statusBarColor = PANEL
+        window.navigationBarColor = PANEL
         icons = codicon
 
         val menu = label("\uEB94", 22f).apply {
@@ -131,8 +133,8 @@ class MainActivity : Activity() {
         editor.subscribeEvent(SelectionChangeEvent::class.java) { _, _ -> editor.post { renderCrumbs() } }
         keys = buildKeys()
         crumbs = label("", 12f).apply {
-            setBackgroundColor(Color.parseColor("#0B0C0F"))
-            setTextColor(Color.parseColor("#8A8F9C"))
+            setBackgroundColor(Skin.parse("#0B0C0F"))
+            setTextColor(Skin.parse("#8A8F9C"))
             isSingleLine = true
             // Bila terlalu panjang, bagian depan yang dipotong supaya nama file tetap terlihat
             ellipsize = TextUtils.TruncateAt.START
@@ -148,7 +150,7 @@ class MainActivity : Activity() {
         logView = TextView(this).apply {
             typeface = mono
             textSize = 12f
-            setTextColor(Color.parseColor("#E6E8EE"))
+            setTextColor(Skin.parse("#E6E8EE"))
             setTextIsSelectable(true)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
@@ -160,7 +162,7 @@ class MainActivity : Activity() {
 
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0C0F"))
+            setBackgroundColor(Skin.parse("#0B0C0F"))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
             addView(crumbs, LinearLayout.LayoutParams(MATCH_PARENT, dp(26)))
             addView(editor, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -225,7 +227,7 @@ class MainActivity : Activity() {
     private fun buildKeys(): LinearLayout {
         val rows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#15181F"))
+            setBackgroundColor(Skin.parse("#15181F"))
             visibility = View.GONE
         }
         return rows
@@ -339,6 +341,7 @@ class MainActivity : Activity() {
     /** Tema baru: warna dipasang lalu bahasa dipasang ulang supaya file diwarnai lagi. */
     private fun applyTheme() {
         Syntax.applyTheme(this, editor).onFailure { toast("Tema gagal dimuat: ${it.message}") }
+        toast("Buka ulang aplikasi agar semua panel ikut tema")
         val tab = active
         lsp.detach()
         editor.setEditorLanguage(Syntax.language(tab?.file))
@@ -348,7 +351,7 @@ class MainActivity : Activity() {
     /** Baris status: jumlah error dan warning, posisi kursor, bahasa, lalu tombol aksi. */
     private fun buildStatus(): LinearLayout {
         fun item(value: String, hint: String, action: (() -> Unit)? = null) = label(value, 12f).apply {
-            setTextColor(Color.parseColor("#9AA0AC"))
+            setTextColor(Skin.parse("#9AA0AC"))
             gravity = Gravity.CENTER
             setPadding(dp(7), 0, dp(7), 0)
             contentDescription = hint
@@ -360,8 +363,6 @@ class MainActivity : Activity() {
         }
         val problems = item("", "Error dan warning")
         val position = item("", "Posisi kursor")
-        // Sementara: ketuk posisi kursor untuk diagnosa warna sintaks
-        position.setOnClickListener { Diagnosis.show(this, editor) }
         testButton = item("\uEA85", "Terminal") { openTerminal() }
         val bar = LinearLayout(this).apply {
             setBackgroundColor(PANEL)
@@ -427,13 +428,13 @@ class MainActivity : Activity() {
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(7), 0, 0)
-            setBackgroundColor(Color.parseColor("#0C0E13"))
+            setBackgroundColor(Skin.parse("#0C0E13"))
             isClickable = true
         }
         val items = mutableListOf<View>()
         fun tint(item: View, color: String) {
             val group = item as LinearLayout
-            for (i in 0 until group.childCount) (group.getChildAt(i) as TextView).setTextColor(Color.parseColor(color))
+            for (i in 0 until group.childCount) (group.getChildAt(i) as TextView).setTextColor(Skin.parse(color))
         }
         fun select(item: View, name: String) {
             items.forEach {
@@ -443,7 +444,7 @@ class MainActivity : Activity() {
             tint(item, "#FFFFFF")
             // Kotak aktif 46x56dp: menjorok 9dp dari sisi dan 5dp dari atas-bawah
             item.background = InsetDrawable(GradientDrawable().apply {
-                setColor(Color.parseColor("#162643"))
+                setColor(Skin.parse("#162643"))
                 cornerRadius = dp(8).toFloat()
             }, dp(9), dp(5), dp(9), dp(5))
             item.setPadding(0, 0, 0, 0)
@@ -498,7 +499,7 @@ class MainActivity : Activity() {
             }
         }
         return FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#99000000"))
+            setBackgroundColor(Skin.parse("#99000000"))
             visibility = View.GONE
             setOnClickListener { showDrawer(false) }
             addView(sheet, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
@@ -790,7 +791,7 @@ class MainActivity : Activity() {
         val line = editor.cursor.leftLine
         symbols.lastOrNull { line >= it.line && line <= it.endLine }?.let {
             arrow()
-            add("\uEA8C", Color.parseColor("#B180D7"), codicon = true)
+            add("\uEA8C", Skin.parse("#B180D7"), codicon = true)
             add(" ${it.name}")
         }
         if (crumbs.text.toString() != text.toString()) crumbs.text = text
@@ -835,7 +836,7 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 if (tab === active) background = LayerDrawable(
-                    arrayOf(ColorDrawable(Color.parseColor("#746EF2")), ColorDrawable(Color.parseColor("#0B0C0F")))
+                    arrayOf(ColorDrawable(Skin.parse("#746EF2")), ColorDrawable(Skin.parse("#0B0C0F")))
                 ).apply { setLayerInset(1, 0, dp(2), 0, 0) }
                 val themed = Appearance.iconView(context, tab.file.name, false, size = 16)
                 if (themed != null) addView(themed, LinearLayout.LayoutParams(dp(16), MATCH_PARENT).apply { marginStart = dp(13) })
@@ -848,7 +849,7 @@ class MainActivity : Activity() {
                 }
                 addView(label(name, 13f).apply {
                     isSingleLine = true
-                    if (tab !== active) setTextColor(Color.parseColor("#9AA0AC"))
+                    if (tab !== active) setTextColor(Skin.parse("#9AA0AC"))
                     setPadding(dp(9), 0, dp(6), 0)
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
                 // Titik = belum disimpan; keduanya menutup tab bila diketuk
@@ -920,7 +921,7 @@ class MainActivity : Activity() {
     private fun label(value: String, size: Float) = TextView(this).apply {
         text = value
         textSize = size
-        setTextColor(Color.parseColor("#E6E8EE"))
+        setTextColor(Skin.parse("#E6E8EE"))
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(14), 0, dp(14), 0)
     }
@@ -941,6 +942,6 @@ class MainActivity : Activity() {
     private companion object {
         const val ACTIVITY_BAR_LEFT = true
         private const val INCOMING_REQUEST = 2
-        val PANEL = Color.parseColor("#11141D")
+        val PANEL get() = Skin.parse("#11141D")
     }
 }

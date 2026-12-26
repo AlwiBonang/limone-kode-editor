@@ -67,7 +67,7 @@ class CompletionPopup(
     init {
         setLayout(Frame())
         setAdapter(rows)
-        code.colorScheme.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, Color.parseColor(MATCHED))
+        code.colorScheme.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, Skin.parse(MATCHED))
         code.subscribeEvent(ContentChangeEvent::class.java) { event, _ -> onEdit(event) }
     }
 
@@ -265,7 +265,7 @@ class CompletionPopup(
 
     private fun text(size: Float, color: String, face: Typeface? = null) = TextView(code.context).apply {
         textSize = size
-        setTextColor(Color.parseColor(color))
+        setTextColor(Skin.parse(color))
         if (face != null) typeface = face
         includeFontPadding = false
     }
@@ -293,7 +293,7 @@ class CompletionPopup(
             panel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 visibility = View.GONE
-                addView(View(context).apply { setBackgroundColor(Color.parseColor(BORDER)) },
+                addView(View(context).apply { setBackgroundColor(Skin.parse(BORDER)) },
                     LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -305,8 +305,8 @@ class CompletionPopup(
             return LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#17191E"))
-                    setStroke(dp(1), Color.parseColor(BORDER))
+                    setColor(Skin.parse("#17191E"))
+                    setStroke(dp(1), Skin.parse(BORDER))
                     cornerRadius = 4 * code.dpUnit
                 }
                 clipToOutline = true
@@ -339,10 +339,10 @@ class CompletionPopup(
             val item = getItem(position)
             // Belum ada pilihan berarti baris pertama yang akan diterima, jadi itu yang disorot
             val selected = isCurrentCursorPosition || (currentPosition == -1 && position == 0)
-            view.setBackgroundColor(if (selected) Color.parseColor("#2A2D34") else Color.TRANSPARENT)
+            view.setBackgroundColor(if (selected) Skin.parse("#2A2D34") else Color.TRANSPARENT)
             val (glyph, color) = icon(item.kind)
             holder.icon.text = glyph
-            holder.icon.setTextColor(Color.parseColor(color))
+            holder.icon.setTextColor(Skin.parse(color))
             holder.label.text = bold(item.label)
             holder.label.paintFlags = if (item.deprecated) {
                 holder.label.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
